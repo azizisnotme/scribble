@@ -7,6 +7,14 @@ elsewhere. Dedicated Word and Google Docs modes write to an existing
 document while you use another app. Image recognition, document imports, drafts and recovery run
 locally. Sign-in requires an approved Google account.
 
+## Getting updates
+
+[Download the latest Windows installer](https://github.com/azizisnotme/scribble/releases/latest).
+Starting with v0.6.0, Scribble checks for updates on launch and every four hours.
+A newer signed update can install automatically after typing finishes. For manual
+releases, choose **Get update** and run the Windows installer from GitHub.
+Dismiss the reminder to hide it until the next launch.
+
 ## Stack
 
 | Layer        | Tech                                                            |
@@ -132,6 +140,17 @@ operating system credential vault rather than stored in WebView
 
 ## Features
 
+### Workspace
+
+Press **Ctrl K** to search available pages and saved scribbles by title or
+text. Use the arrow keys to select a result, Enter to open it, and Escape
+to close search. The dashboard scratchpad saves locally and can send
+a passage directly to Live or add it to the queue. Use **Extract Text**
+for pictures and screenshots.
+
+In **My Scribbles** and **Templates**, use **Undo delete** before leaving
+the page to restore recently deleted items. Each library has its own search.
+
 ### Live typing
 
 Paste text, choose a speed and countdown, then press **Start** or **F9**.
@@ -175,8 +194,17 @@ disabled in Background mode. Pick the destination again after an app restart.
 - **Scribble AI** uses the destination you select in Live. Typing plans
   skip launch, navigation and shortcut steps. If nothing is selected,
   choose the existing target in Live and retry the step. Separate open-only
-  requests still launch websites and apps. The mini-player starts off for
-  new installations and stays hidden for background writes.
+  requests still launch websites and apps.
+
+Use **Focus mode** to expand the Live editor. Press Escape to bring the
+destination and speed controls back. The minus and plus buttons change
+the editor text size. Click the size value to reset it. **Typing behavior**
+contains pauses, typos and repair options.
+
+The floating mini-player starts off for new installations. Switch it on
+in Live or choose a corner in Settings. Enable background display separately
+if you want controls to appear over other windows during background runs.
+The player shows progress and pause or stop buttons without showing draft text.
 
 #### Google project setup for maintainers
 
@@ -205,7 +233,9 @@ and dismiss any recovery prompt before leaving sensitive content on a shared PC.
 **Import** reads plain text, DOCX body text and text-based PDF files locally.
 For scanned pages, use Extract Text with an image. Selecting multiple files
 queues them in order. Each queued item can have its own speed and delay.
-The next draft loads after a Live run. Verify the destination before starting it.
+Use the up and down arrows to reorder drafts with their speed and delay.
+After a finished run the next draft loads for review. An interrupted run
+keeps the current draft in place. Verify the destination before starting.
 
 **Resume** starts a new run from the saved character offset. **Load rest**
 puts that text in the editor for review. Check the end of the receiving
@@ -250,6 +280,7 @@ hot-swap. Stored locally.
 
 | Key            | Action                                                |
 |----------------|-------------------------------------------------------|
+| **Ctrl K**     | Search pages and saved scribbles                       |
 | **F9**         | Start typing from the Live buffer                     |
 | **F10**        | Cancel any in-progress typing run                     |
 | **F11**        | Pause or resume the active typing run                 |

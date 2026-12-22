@@ -3,9 +3,10 @@
  * The release must be public at github.com/azizisnotme/scribble.
  */
 import { typingSessionSnapshot, waitForTypingSession } from '@/lib/typing-session'
+import { checkReleasePage } from '@/lib/release-info'
 import { inTauri } from '@/lib/ipc'
 
-export type UpdatePromptResult = 'no_update' | 'installing' | 'unavailable'
+export type UpdatePromptResult = 'no_update' | 'installing' | 'unavailable' | 'manual'
 
 export const UPDATE_EVENT = 'scribble:update'
 
@@ -49,25 +50,30 @@ export function installAvailableUpdate(): Promise<UpdatePromptResult> {
 
 async function performUpdate(): Promise<UpdatePromptResult> {
   if (!inTauri) return 'unavailable'
+  const manualCheck = async (): Promise<UpdatePromptResult> => {
+    try { return await checkReleasePage() ? 'manual' : 'no_update' }
+    catch { return 'unavailable' }
+  }
   try {
     const { check } = await import('@tauri-apps/plugin-updater')
     const update = await check({ timeout: 30000 })
-    if (!update) return 'no_update'
+    if (!update) return manualCheck()
     while (typingSessionSnapshot().running) await waitForTypingSession()
     return await installUpdate(update)
   } catch {
     report(null)
-    return 'unavailable'
+    return manualCheck()
   }
 }
 
-/** Background check after startup. A found update covers the app and installs. */
+/** Keep long-running sessions informed without interrupting a typing run. */
 export function scheduleStartupUpdateProbe(delayMs = 2500): () => void {
   if (!inTauri) return () => {}
-  const id = window.setTimeout(() => {
-    void installAvailableUpdate().catch(() => {
-      report(null)
-    })
-  }, delayMs)
-  return () => window.clearTimeout(id)
+  const probe = () => { void installAvailableUpdate().catch(() => report(null)) }
+  const id = window.setTimeout(probe, delayMs)
+  const timer = window.setInterval(probe, 4 * 60 * 60 * 1000)
+  return () => {
+    window.clearTimeout(id)
+    window.clearInterval(timer)
+  }
 }

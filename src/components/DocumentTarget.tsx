@@ -79,7 +79,7 @@ export function DocumentTarget({ destination, choose, running, inputStyle }: Pro
           <select aria-label="Open Word document" className={inputStyle} disabled={running || busy} value={found?.hwnd ?? 0}
             onChange={e => choose({ mode: 'word', window: windows.find(item => item.hwnd === Number(e.target.value)) })}>
             <option value={0}>{busy ? 'Finding documents…' : word ? 'Choose the document again' : 'Choose an open document…'}</option>
-            {windows.map(item => <option key={item.hwnd} value={item.hwnd}>{item.name} · {item.hwnd}</option>)}
+            {windows.map(item => <option key={item.hwnd} value={item.hwnd}>{item.name}{windows.filter(other => other.name === item.name).length > 1 ? ' · ' + item.hwnd : ''}</option>)}
           </select>
           <button type="button" className={action} disabled={running || busy} onClick={() => void refreshWord()} aria-label="Refresh Word documents">
             <RefreshCw className={'size-4 ' + (busy ? 'animate-spin' : '')} />

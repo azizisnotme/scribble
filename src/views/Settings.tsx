@@ -4,6 +4,7 @@ import { Database, Download, Info, RotateCcw, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { openReleasePage, useAvailableVersion } from '@/lib/release-info'
 import { installAvailableUpdate } from '@/lib/auto-update'
 import { useAuth } from '@/contexts/auth'
 import { useAppPolicy } from '@/lib/app-policy'
@@ -40,6 +41,7 @@ export function Settings() {
   const backupsAllowed = isAdmin || policy.backupOn
   const [theme, setTheme] = useState<UiThemeId>(() => getUiTheme())
   const [info, setInfo] = useState<AppInfo | null>(null)
+  const availableVersion = useAvailableVersion()
   const [updateBusy, setUpdateBusy] = useState(false)
   const [updateNote, setUpdateNote] = useState<string | null>(null)
   const [dataNote, setDataNote] = useState<string | null>(null)
@@ -188,7 +190,7 @@ export function Settings() {
               <div className="min-w-0 flex-1">
                 <h2 className="text-[15px] font-semibold tracking-tight text-foreground">Updates</h2>
                 <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-                  Scribble checks GitHub for signed updates and waits for typing to finish before installation.
+                  {availableVersion ? 'Scribble v' + availableVersion + ' is available on GitHub.' : 'Scribble checks GitHub at startup and every four hours. Only signed updates install automatically.'}
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <Button
@@ -204,10 +206,12 @@ export function Settings() {
                         .then((r) =>
                           setUpdateNote(
                             r === 'unavailable'
-                              ? 'No signed update is available, or GitHub could not be reached. Check your connection and the release page.'
-                              : r === 'no_update'
-                                ? 'This is already the newest Scribble release.'
-                                : 'Installing… Scribble will restart.',
+                              ? 'Could not check for updates. Try the release page.'
+                              : r === 'manual'
+                                ? 'Use the Windows installer on the release page.'
+                                : r === 'no_update'
+                                  ? 'You are up to date.'
+                                  : 'Installing… Scribble will restart.',
                           ),
                         )
                         .catch((e: unknown) =>
@@ -218,6 +222,7 @@ export function Settings() {
                   >
                     {updateBusy ? 'Checking…' : 'Check for updates'}
                   </Button>
+                  <Button variant="outline" size="sm" onClick={() => void openReleasePage()}>Open GitHub releases</Button>
                   {updateNote && (
                     <p className="text-[12px] text-muted-foreground">{updateNote}</p>
                   )}

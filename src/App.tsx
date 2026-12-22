@@ -1,5 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 
+import { version } from '../package.json'
+import { ReleaseNotice } from '@/components/ReleaseNotice'
+import { openReleasePage } from '@/lib/release-info'
+import { DeskArt } from '@/components/DeskArt'
 import { Notifications } from '@/components/Preferences'
 import { scheduleStartupUpdateProbe, UPDATE_EVENT } from '@/lib/auto-update'
 import { inTauri } from '@/lib/ipc'
@@ -51,13 +55,12 @@ function App() {
   const [view, setView] = useState<NavId>(loadLastView)
   const [showOnboarding, setShowOnboarding] = useState(() => !hasCompletedOnboarding())
   const [statusMsg, setStatusMsg] = useState('Ready')
-  const [statusProg, setStatusProg] = useState(0)
   const { isAdmin, gate, signOut, user, loading: authLoading, signInWithGoogle, actionLoading, error: authError } = useAuth()
   const [appLock, setAppLock] = useState<AppLock>(() => cachedBan() ?? { banned: false, reason: '' })
   const [lockChecked, setLockChecked] = useState(() => cachedBan()?.banned === true)
   const [updateLabel, setUpdateLabel] = useState<string | null>(null)
   const policy = useAppPolicy()
-  const [appVersion, setAppVersion] = useState('0.4.0')
+  const [appVersion, setAppVersion] = useState(version)
   const maintenanceOn = policy.maintenanceOn || gate.maintenanceOn
   const maintenanceMessage = policy.maintenanceMessage || gate.maintenanceMessage
   const updateRequired = !isAdmin && versionIsOlder(appVersion, policy.minVersion)
@@ -85,7 +88,6 @@ function App() {
             ? 'Scribble AI — write essays or chat, all on this PC'
             : 'Ready',
     )
-    setStatusProg(0)
   }, [view])
 
   useEffect(() => {
@@ -193,11 +195,12 @@ function App() {
   if (!user) {
     return (
       <div className="app-atmosphere flex h-dvh items-center justify-center p-8">
-        <div className="max-w-md text-center">
-          <p className="eyebrow">Scribble · Workspace</p>
-          <h1 className="font-display mt-3 text-[36px] leading-none text-foreground">Sign in to use Scribble</h1>
+        <div className="desk-banner w-full max-w-lg rounded-[24px] px-10 pb-10 pt-4 text-center shadow-xl">
+          <div className="mx-auto h-[min(28vh,200px)]"><DeskArt /></div>
+          <p className="eyebrow">Scribble</p>
+          <h1 className="font-display mt-3 text-[36px] leading-none text-foreground">Welcome to your desk</h1>
           <p className="mt-4 text-[14px] leading-relaxed text-muted-foreground">
-            Use your approved Google account to open your drafts, tools and settings.
+            Sign in with your approved Google account to open your writing workspace.
           </p>
           {authError && <p className="mt-3 text-[13px] text-destructive">{authError}</p>}
           <button
@@ -222,6 +225,7 @@ function App() {
           <p className="mt-4 text-[14px] leading-relaxed text-muted-foreground">
             {policy.updateMessage || `Version ${policy.minVersion} or newer is required. You are on ${appVersion}.`}
           </p>
+          <button className="mt-4 rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground" onClick={() => void openReleasePage()}>Get update on GitHub</button>
           {policy.supportEmail && <p className="mt-3 text-[13px] text-muted-foreground">{policy.supportEmail}</p>}
         </div>
       </div>
@@ -249,8 +253,9 @@ function App() {
       <div className="app-window flex h-full min-h-0 w-full overflow-hidden">
         <Sidebar active={activeView} onChange={navigate} isAdmin={isAdmin} hidden={hiddenNav} />
         <main className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background/40">
-          <Header title={title} onNavigate={navigate} />
+          <Header title={title} onNavigate={navigate} isAdmin={isAdmin} hidden={hiddenNav} />
           <NoticeBanner />
+          <ReleaseNotice />
           {maintenanceOn && isAdmin && (
             <p className="mx-6 mt-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-[13px] text-foreground">
               Maintenance is on. Other people see a locked screen until you turn it off in Admin.
@@ -275,13 +280,10 @@ function App() {
                 The owner turned this page off.
               </div>
             )}
-            {!(maintenanceOn && !isAdmin) && !hiddenNav.includes(activeView) && activeView === 'dashboard' && <Dashboard onNavigate={navigate} onSendToLive={sendToLive} />}
+            {!(maintenanceOn && !isAdmin) && !hiddenNav.includes(activeView) && activeView === 'dashboard' && <Dashboard hidden={hiddenNav} onNavigate={navigate} onSendToLive={sendToLive} />}
             {!(maintenanceOn && !isAdmin) && !hiddenNav.includes(activeView) && activeView === 'live' && (
               <Live
-                onStatus={(msg, prog) => {
-                  setStatusMsg(msg)
-                  setStatusProg(prog ?? 0)
-                }}
+                onStatus={setStatusMsg}
               />
             )}
             {!(maintenanceOn && !isAdmin) && !hiddenNav.includes(activeView) && activeView === 'scribbles' && <Scribbles onSendToLive={sendToLive} />}
@@ -295,7 +297,7 @@ function App() {
             </Suspense>
             {!(maintenanceOn && !isAdmin) && activeView === 'settings' && <Settings />}
           </div>
-          <StatusBar message={policy.statusLine || statusMsg} progress={statusProg} onOpenLive={() => navigate('live')} />
+          {activeView !== 'live' && <StatusBar message={policy.statusLine || statusMsg} onOpenLive={hiddenNav.includes('live') ? undefined : () => navigate('live')} />}
           <DesktopPresence onOpenLive={() => navigate('live')} />
         </main>
       </div>

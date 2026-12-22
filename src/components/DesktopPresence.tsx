@@ -15,15 +15,15 @@ interface ClipboardOffer {
 }
 
 export function DesktopPresence({ onOpenLive }: { onOpenLive: () => void }) {
-  const { corner } = useControls()
+  const { corner, backgroundPlayer } = useControls()
   const running = useTypingRunning()
   const policy = useAppPolicy()
   const [offer, setOffer] = useState<ClipboardOffer | null>(null)
 
   useEffect(() => {
     if (!inTauri) return
-    void invoke('overlay_set_visible', { corner, visible: running && !typingSessionSnapshot().background && policy.overlayOn && corner !== 'off' }).catch(() => {})
-  }, [corner, policy.overlayOn, running])
+    void invoke('overlay_set_visible', { corner, visible: running && (Boolean(backgroundPlayer) || !typingSessionSnapshot().background) && policy.overlayOn && corner !== 'off' }).catch(() => {})
+  }, [corner, backgroundPlayer, policy.overlayOn, running])
 
   useEffect(() => {
     if (!inTauri) return

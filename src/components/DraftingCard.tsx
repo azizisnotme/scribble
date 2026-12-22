@@ -1,58 +1,36 @@
-import { useMemo, useState } from 'react'
-import { Send } from 'lucide-react'
-
+import { useState } from 'react'
+import { ArrowRight, Check, ListPlus, PenLine } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { storageGetString, storageSetString } from '@/lib/storage'
-
-const INITIAL_DOC = `Scribble scratchpad
-
-Use this space to draft text before sending it to the Live view.
-The native typing engine (Rust + enigo) will inject keystrokes
-into whatever window has focus, so you can:
-
-• Draft an email here and send it to Live.
-• Compose a paragraph and let it type into Google Docs.
-• Practise material at a chosen WPM before a transcription test.
-
-Choose a destination in Live. You can change shortcuts in Settings.`
+import { queueLiveDraft } from '@/lib/live-draft'
+import { useTypingRunning } from '@/lib/typing-session'
+import { toast } from '@/lib/preferences'
 
 const DRAFT_KEY = 'scribble_dashboard_draft_v1'
 
-export function DraftingCard({ onSendToLive, title = 'Quick draft' }: { onSendToLive: (text: string) => void; title?: string }) {
-  const [body, setBody] = useState(() => storageGetString(DRAFT_KEY, INITIAL_DOC))
-  const lineCount = useMemo(() => Math.max(1, body.split('\n').length), [body])
-
-  return (
-    <Card className="relative flex h-full min-h-0 flex-col overflow-hidden border-border/60 bg-card">
-      <div className="flex items-center justify-between border-b border-border/50 px-5 py-4">
-        <h2 className="text-[14px] font-semibold tracking-tight text-foreground">
-          Drafting: <span className="text-foreground/95">{title}</span>
-        </h2>
-
-        <div className="flex items-center gap-1.5">
-          <Button size="sm" className="h-8 rounded-xl px-3 text-[12px]" disabled={!body.trim()} onClick={() => onSendToLive(body)}>
-            <Send className="h-3.5 w-3.5" />
-            Send to Live
-          </Button>
-        </div>
-      </div>
-
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        <textarea
-          spellCheck={false}
-          value={body}
-          onChange={(e) => {
-            setBody(e.target.value)
-            storageSetString(DRAFT_KEY, e.target.value)
-          }}
-          className="min-h-[320px] flex-1 resize-none border-0 bg-transparent px-5 py-5 font-mono text-[13px] leading-[1.75] text-foreground/92 outline-none ring-0 placeholder:text-muted-foreground focus:ring-0"
-          aria-label="Draft document"
-        />
-        <div className="shrink-0 border-t border-border/40 px-5 py-2 text-[11px] text-muted-foreground">
-          {lineCount} lines · saved automatically on this device
-        </div>
-      </div>
-    </Card>
-  )
+export function DraftingCard({ onSendToLive }: { onSendToLive: (text: string) => void }) {
+  const [body, setBody] = useState(() => storageGetString(DRAFT_KEY))
+  const [saved, setSaved] = useState(true)
+  const running = useTypingRunning()
+  const words = body.trim() ? body.trim().split(/\s+/).length : 0
+  return <Card className="flex min-h-60 flex-col overflow-hidden">
+    <div className="flex items-center gap-2 border-b border-border px-5 py-4">
+      <PenLine className="size-4 text-primary" />
+      <h2 className="text-sm font-semibold">Quick draft</h2>
+      <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+        {saved ? <><Check className="size-3.5" /> {body ? 'Saved locally' : 'Autosave on'}</> : <b className="text-destructive">Save failed</b>}
+      </span>
+    </div>
+    <textarea value={body} onChange={e => {
+      setBody(e.target.value)
+      setSaved(storageSetString(DRAFT_KEY, e.target.value))
+    }} placeholder="Start writing here or paste a passage…" aria-label="Quick draft"
+      className="min-h-24 flex-1 resize-none bg-transparent px-5 py-4 text-[15px] leading-relaxed outline-none placeholder:text-muted-foreground/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"/>
+    <div className="flex items-center gap-2 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+      <span className="mr-auto">{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</span>
+      {!running && <Button variant="ghost" size="sm" disabled={!words} onClick={() => { if (queueLiveDraft(body)) toast('Draft added to the Live queue.') }}><ListPlus /> Queue</Button>}
+      <Button variant="secondary" size="sm" disabled={!words} onClick={() => onSendToLive(body)}>{running ? 'Add to queue' : 'Send to Live'} <ArrowRight /></Button>
+    </div>
+  </Card>
 }

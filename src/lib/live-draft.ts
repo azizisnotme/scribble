@@ -75,6 +75,16 @@ export function queueLiveDraft(text: string) {
   if (!text.trim()) return false
   return updateQueue([...queue, entry(text)])
 }
+export function moveQueued(index: number, delta: -1 | 1) {
+  const next = [...queue]
+  const target = index + delta
+  if (!next[index] || !next[target]) return false
+  const item = next[index]
+  next[index] = next[target]
+  next[target] = item
+  return updateQueue(next)
+}
+
 export function removeQueued(index: number) {
   return updateQueue(queue.filter((_, i) => i !== index))
 }

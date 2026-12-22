@@ -7,6 +7,7 @@ import { initUiTheme } from '@/lib/theme'
 
 export function CountdownHud() {
   const [seconds, setSeconds] = useState<number | null>(null)
+  const [progress, setProgress] = useState(0)
   const [doneWords, setDoneWords] = useState(0)
   const [goalWords, setGoalWords] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -38,6 +39,7 @@ export function CountdownHud() {
     void listen('typing://progress', (event) => {
       const progress = readTypingProgress(event.payload)
       setSeconds(null)
+      setProgress(Math.min(100, Math.floor(100 * progress.typed / Math.max(1, progress.total))))
       setDoneWords(progress.wordIndex)
       setGoalWords(progress.wordTotal)
       setPaused(progress.paused)
@@ -47,6 +49,7 @@ export function CountdownHud() {
     }).then(keep)
     void listen<TypingDone>('typing://done', () => {
       setSeconds(null)
+      setProgress(0)
       setDoneWords(0)
       setGoalWords(0)
       setPaused(false)
@@ -57,45 +60,28 @@ export function CountdownHud() {
     }
   }, [])
 
-  const progress = goalWords > 0 ? Math.round((doneWords / goalWords) * 100) : 0
   const counting = seconds != null
   if (!counting && goalWords === 0) return null
-  const label = paused ? 'Paused' : counting ? 'Get ready' : 'Scribble · ' + progress + '%'
-  const value = counting ? `${seconds}s` : `${doneWords}/${goalWords} words`
-
-  return (
-    <div className="flex h-screen w-screen items-center bg-transparent p-5">
-      <div className="flex w-full flex-col gap-3 rounded-[22px] bg-card/95 px-3.5 py-3 text-card-foreground shadow-[0_16px_40px_-20px_hsl(var(--primary)/0.55)] ring-1 ring-primary/20 backdrop-blur-2xl">
-        <div className="flex items-center gap-3">
-          <span className="h-10 w-1 shrink-0 rounded-full bg-primary" />
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">{label}</p>
-            <p className="font-display mt-1 text-[26px] leading-none tracking-tight">{value}</p>
-          </div>
-          <button
-            type="button"
-            className="grid h-9 w-9 place-items-center rounded-xl bg-secondary text-secondary-foreground"
-            aria-label={paused ? 'Resume typing' : 'Pause typing'}
-            onClick={() => void pauseTyping()}
-          >
-            {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-          </button>
-          <button
-            type="button"
-            className="grid h-9 w-9 place-items-center rounded-xl bg-destructive/15 text-destructive"
-            aria-label="Stop typing"
-            onClick={() => void cancelTyping()}
-          >
-            <Square className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-secondary">
-          <div
-            className="h-full rounded-full bg-primary transition-[width] duration-300"
-            style={{ width: counting ? '100%' : `${progress}%` }}
-          />
-        </div>
+  return <div className="flex h-screen w-screen items-center bg-transparent p-4">
+    <div className="w-full rounded-[20px] border border-primary/50 bg-card p-4 text-card-foreground shadow-lg">
+      <div className="mb-3 flex items-center gap-2 text-xs font-semibold">
+        <span className={'size-2 rounded-full ' + (paused ? 'bg-amber-400' : 'bg-primary')} />
+        {paused ? 'Paused' : counting ? 'Starting soon' : 'Scribble is typing'}
+        {!counting && <span className="ml-auto font-normal tabular-nums text-muted-foreground">{doneWords} / {goalWords} words</span>}
+      </div>
+      <div className="flex items-center gap-2">
+        <strong className="mr-auto text-3xl font-semibold tracking-tight tabular-nums">{counting ? seconds + 's' : progress + '%'}</strong>
+        <button className="flex h-10 items-center gap-2 rounded-lg bg-secondary px-3 text-sm font-semibold hover:bg-secondary/80"
+          onClick={() => void pauseTyping()}>
+          {paused ? <Play className="size-4"/> : <Pause className="size-4"/>}{paused ? 'Resume' : 'Pause'}
+        </button>
+        <button className="flex h-10 items-center gap-2 rounded-lg bg-destructive px-3 text-sm font-semibold text-destructive-foreground hover:opacity-90"
+          onClick={() => void cancelTyping()}><Square className="size-4"/>Stop</button>
+      </div>
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-secondary">
+        <div className={'h-full rounded-full transition-[width] ' + (paused ? 'bg-amber-400' : 'bg-primary')} style={{width: counting ? '100%' : progress + '%'}}/>
       </div>
     </div>
-  )
+  </div>
+
 }

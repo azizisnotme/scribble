@@ -10,12 +10,12 @@ const STEPS = [
   {
     Icon: Sparkles,
     title: 'Welcome to Scribble',
-    body: 'Draft, extract, improve, and type text into any Windows app. Your writing stays on this computer.',
+    body: 'Draft locally, extract text from images and choose where Scribble types. Google Docs sends your text to the selected document.',
   },
   {
     Icon: Keyboard,
-    title: 'Type into any app',
-    body: 'Put text in Live, select a target window, then press Start. Customize global keys and the mini-player in Settings.',
+    title: 'Choose where to type',
+    body: 'Use Standard for the focused window. For typing while you work elsewhere, choose a compatible background editor, Word or Google Docs.',
   },
   {
     Icon: Image,

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileUp, History, ListPlus, X } from 'lucide-react'
+import { ArrowUp, ArrowDown, FileUp, History, ListPlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { clearHistory, discardRecovery, editQueued, liveDraftSnapshot, loadQueuedDraft, queueLiveDraft, readRecovery, removeQueued, restoreEntry, setLiveDraft, useHistory, useQueue } from '@/lib/live-draft'
+import { clearHistory, discardRecovery, editQueued, liveDraftSnapshot, loadQueuedDraft, queueLiveDraft, readRecovery, moveQueued, removeQueued, restoreEntry, setLiveDraft, useHistory, useQueue } from '@/lib/live-draft'
 import { LIVE_DELAY_PRESETS, clampWpm } from '@/lib/live-speed'
 import { toast } from '@/lib/preferences'
 import { typingSessionSnapshot } from '@/lib/typing-session'
@@ -48,7 +48,7 @@ export function DraftTools({ running }: { running: boolean }) {
         {(['Queue','History'] as const).map(t => <Button key={t} size="sm" variant={t === tab ? 'default' : 'ghost'} onClick={() => setTab(t)}>{t}</Button>)}
         <Button className="ml-auto" size="icon" variant="ghost" aria-label="Close" onClick={() => dialog.current?.close()}><X /></Button>
       </div>
-      <p className="my-4 text-sm text-muted-foreground">{tab === 'Queue' ? 'The next draft loads after a Live run. Review its destination and press Start when ready.' : 'The last 12 versions are kept on this device. Restoring also loads the saved speed and countdown.'}</p>
+      <p className="my-4 text-sm text-muted-foreground">{tab === 'Queue' ? 'The next draft loads after a finished Live run. Interrupted drafts stay in place. Review its destination and press Start when ready.' : 'The last 12 versions are kept on this device. Restoring also loads the saved speed and countdown.'}</p>
       <div className="flex flex-wrap gap-2">
         {tab === 'Queue' ? <>
           <Button size="sm" disabled={running || !liveDraftSnapshot().trim()} onClick={() => {
@@ -61,10 +61,17 @@ export function DraftTools({ running }: { running: boolean }) {
       </div>
       {!entries.length && <p className="py-8 text-center text-sm text-muted-foreground">No drafts here yet.</p>}
       {entries.map((item, i) => <div className="mt-4 space-y-2 border-t border-border pt-3" key={item.time + '-' + i}>
-        <p className="line-clamp-2 break-words text-sm">{item.text}</p>
+        <div className="flex items-center gap-2">
+          {tab === 'Queue' && <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/15 text-xs font-semibold text-primary">{i + 1}</span>}
+          <p className="line-clamp-2 min-w-0 flex-1 break-words text-sm">{item.text}</p>
+          {tab === 'Queue' && <>
+            <Button size="icon" variant="ghost" disabled={i === 0} aria-label={'Move draft ' + (i + 1) + ' up'} onClick={() => moveQueued(i, -1)}><ArrowUp /></Button>
+            <Button size="icon" variant="ghost" disabled={i === queue.length - 1} aria-label={'Move draft ' + (i + 1) + ' down'} onClick={() => moveQueued(i, 1)}><ArrowDown /></Button>
+          </>}
+        </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {tab === 'Queue' ? <>
-            <input aria-label="Queued WPM" className="w-20 rounded-lg bg-secondary p-2" type="number" min="10" max="2000" defaultValue={item.wpm} onBlur={e => {
+            <input key={item.wpm} aria-label="Queued WPM" className="w-20 rounded-lg bg-secondary p-2" type="number" min="10" max="2000" defaultValue={item.wpm} onBlur={e => {
               const wpm = clampWpm(Number(e.target.value))
               e.target.value = String(wpm)
               editQueued(i, { wpm })
@@ -99,7 +106,7 @@ export function Recovery({ onContinue }: { onContinue: (text: string) => void })
   </div>
 }
 
-export function RunningText({ text, typed }: { text: string; typed: number }) {
+export function RunningText({ text, typed, fontSize }: { text: string; typed: number; fontSize: number }) {
   const current = useRef<HTMLElement>(null)
   const offsets = useMemo(() => {
     const boundaries = [0]
@@ -116,7 +123,7 @@ export function RunningText({ text, typed }: { text: string; typed: number }) {
   // Bound text layout work for long documents. Keep a generous context around the word.
   const start = offsets[Math.max(0, typed - 1200)] ?? 0
   const end = offsets[Math.min(offsets.length - 1, typed + 2000)]
-  return <div className="min-h-20 flex-1 select-copy overflow-auto whitespace-pre-wrap break-words px-5 py-5 text-base leading-[1.85]">
+  return <div style={{fontSize}} className="min-h-20 flex-1 select-copy overflow-auto whitespace-pre-wrap break-words px-6 py-5 leading-[1.8]">
     <span className="text-muted-foreground">{start > 0 && "…"}{text.slice(start, left)}</span>
     <mark ref={current} className="rounded bg-primary/25 text-foreground ring-2 ring-primary/35">{text.slice(left, right)}</mark>
     {text.slice(right, end)}{end < text.length && "…"}

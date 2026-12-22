@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
-import { ArrowUpRight, Bot, FileText, Keyboard, ScanText } from 'lucide-react'
-
-import { OcrCard } from '@/components/OcrCard'
+import { ArrowRight, ArrowUpRight, BarChart3, FileText, Keyboard, ScanText, Sparkles, type LucideIcon } from 'lucide-react'
+import { DeskArt } from '@/components/DeskArt'
 import { DraftingCard } from '@/components/DraftingCard'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -9,99 +8,92 @@ import type { NavId } from '@/components/Sidebar'
 import { readAnalyticsSummary } from '@/lib/local-engine'
 import { useAppPolicy } from '@/lib/app-policy'
 import { useLiveDraft, useQueue, readRecovery } from '@/lib/live-draft'
-import { useTypingSession } from '@/lib/typing-session'
+import { useTypingRunning } from '@/lib/typing-session'
 
 interface DashboardProps {
   onNavigate: (id: NavId) => void
   onSendToLive: (text: string) => void
+  hidden?: NavId[]
 }
 
-export function Dashboard({ onNavigate, onSendToLive }: DashboardProps) {
-  const { running, typed, total } = useTypingSession()
+const tools: [NavId, LucideIcon, string, string, string][] = [
+  ['ocr', ScanText, 'Extract text', 'From an image or screenshot', 'text-teal-400 bg-teal-400/12'],
+  ['templates', FileText, 'Templates', 'Start with reusable text', 'text-amber-400 bg-amber-400/12'],
+  ['scribble-ai', Sparkles, 'Scribble AI', 'Write or revise on this PC', 'text-violet-400 bg-violet-400/12'],
+]
+
+function Activity({ onOpen }: {onOpen: () => void}) {
+  const stats = readAnalyticsSummary(7) as { today_words: number; today_sessions: number; recent_days: {date:string;words:number}[] }
+  const days = Array.from({length:7}, (_, i) => {
+    const date = new Date()
+    date.setUTCDate(date.getUTCDate() - 6 + i)
+    const key = date.toISOString().slice(0,10)
+    return { key, label: date.toLocaleDateString(undefined, { weekday:'short', timeZone:'UTC' }), words: stats.recent_days.find(day => day.date === key)?.words ?? 0 }
+  })
+  const max = Math.max(1, ...days.map(day => day.words))
+  return <Card className="flex flex-col p-5">
+    <button className="group flex items-center gap-2 text-sm font-semibold" onClick={onOpen}>
+      <BarChart3 className="size-4 text-primary" /> Writing activity
+      <ArrowUpRight className="ml-auto size-4 text-muted-foreground group-hover:text-primary" />
+    </button>
+    <div className="mt-4 flex items-baseline gap-2">
+      <strong className="text-3xl font-semibold tracking-tight tabular-nums">{stats.today_words.toLocaleString()}</strong>
+      <span className="text-xs text-muted-foreground">words today</span>
+    </div>
+    <p className="mt-1 text-xs text-muted-foreground">{stats.today_sessions} {stats.today_sessions === 1 ? 'session' : 'sessions'} today</p>
+    <div className="mt-5 flex min-h-20 flex-1 gap-2" aria-label="Words in the past seven days">
+      {days.map(({ key, label, words }, index) => <div key={key} className="flex flex-1 flex-col gap-2 text-center" title={key + ' · ' + words + ' words'}>
+        <div className="relative min-h-10 flex-1 rounded-md bg-secondary/65">
+          <div className={'absolute inset-x-0 bottom-0 rounded-md ' + (index === 6 ? 'bg-primary' : 'bg-primary/55')} style={{height: words ? Math.max(6, 100*words/max)+'%' : '2px'}} />
+        </div>
+        <span className={'text-[11px] ' + (index === 6 ? 'font-semibold text-primary' : 'text-muted-foreground')}>{label}<span className="sr-only"> {words} words</span></span>
+      </div>)}
+    </div>
+  </Card>
+}
+
+export function Dashboard({ onNavigate, onSendToLive, hidden = [] }: DashboardProps) {
+  const running = useTypingRunning()
   const queue = useQueue()
   const recovery = !running && readRecovery()
   const policy = useAppPolicy()
-  const stats = useMemo(() => running ? {} : readAnalyticsSummary(1), [running]) as { today_words?: number; today_sessions?: number; lifetime_words?: number }
-  const liveDraft = useLiveDraft()
-
-
-  return (
-    <div className="flex h-full min-h-0 flex-col gap-5 overflow-auto px-6 pb-6 pt-4">
-      <Card className="relative shrink-0 overflow-hidden border-border/50 p-6 sm:p-7">
-        <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-primary/15 blur-3xl" />
-        <div className="pointer-events-none absolute bottom-0 right-10 h-24 w-40 rounded-full bg-paper/10 blur-2xl" />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl space-y-3">
-            {(policy.welcomeTitle || policy.welcomeBody) && (
-              <div className="rounded-2xl border border-primary/30 bg-primary/10 px-4 py-3">
-                {policy.welcomeTitle && <p className="text-[13px] font-semibold text-foreground">{policy.welcomeTitle}</p>}
-                {policy.welcomeBody && <p className="mt-1 text-[13px] text-muted-foreground">{policy.welcomeBody}</p>}
-              </div>
-            )}
-            <p className="eyebrow">{policy.dashboardKicker || new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-            <h2 className="font-display text-[clamp(1.7rem,2.4vw+0.8rem,2.6rem)] leading-[1.05] tracking-tight text-foreground">
-              {policy.dashboardHeadline || (running ? 'Typing in progress' : recovery ? 'Continue where you stopped' : 'Your writing desk')}
-            </h2>
-            <p className="max-w-xl text-[14px] leading-relaxed text-muted-foreground">
-              {recovery ? 'Review the remaining text in Live before resuming.' : 'Import a document, organize your queue or start a fresh draft.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" className="rounded-full px-5 font-semibold" onClick={() => onNavigate('live')}>
-              {recovery ? 'Review draft' : 'Open Live'}
-              <ArrowUpRight className="h-4 w-4" />
-            </Button>
-          </div>
+  const draft = useLiveDraft()
+  const words = useMemo(() => draft.trim() ? draft.trim().split(/\s+/).length : 0, [draft])
+  const live = !hidden.includes('live')
+  const shortcuts = tools.filter(([id]) => !hidden.includes(id))
+  return <div className="@container h-full overflow-auto">
+    <div className="mx-auto flex min-h-full max-w-[1350px] flex-col gap-4 p-5 @[960px]:px-7">
+      {(policy.welcomeTitle || policy.welcomeBody) && <div className="rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm">
+        <b>{policy.welcomeTitle}</b> {policy.welcomeBody}
+      </div>}
+      <section className="desk-banner relative flex min-h-[192px] items-center overflow-hidden rounded-[20px] p-6 @[850px]:px-9">
+        <div className="relative z-10 max-w-[65%] space-y-3">
+          <p className="eyebrow">{policy.dashboardKicker || new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+          <h2 className="font-display text-[clamp(28px,3.8cqw,46px)] leading-tight tracking-tight">
+            {policy.dashboardHeadline || (running ? 'Typing in progress' : live && recovery ? 'Pick up where you left off' : 'Your writing desk')}
+          </h2>
+          <p className="text-[13px] text-muted-foreground">
+            {!live ? 'Browse your writing tools below.' : running ? 'Check your progress or pause the current session.' : recovery ? 'Review the remaining text in Live before resuming.' : words ? words.toLocaleString() + ' words in Live' + (queue.length ? ' · ' + queue.length + ' queued' : '') : 'Prepare a draft, choose where to type, and set your pace.'}
+          </p>
+          {live && <Button className="mt-1 h-10 rounded-lg px-4" onClick={() => onNavigate('live')}>
+            <Keyboard /> {running ? 'View session' : recovery ? 'Review draft' : words ? 'Continue in Live' : 'Open Live'} <ArrowRight />
+          </Button>}
         </div>
-      </Card>
-
-      <div className="grid shrink-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          {
-            id: 'live' as const,
-            Icon: Keyboard,
-            title: running ? 'Typing now' : 'Live draft',
-            detail: running
-              ? `${typed}/${total} characters`
-              : liveDraft
-                ? `${Array.from(liveDraft).length} characters ready`
-                : 'Start a new typing run',
-          },
-          {
-            id: 'analytics' as const,
-            Icon: FileText,
-            title: running ? 'Progress' : 'Today',
-            detail: running ? Math.round(typed * 100 / Math.max(1, total)) + '% complete' : `${stats.today_words ?? 0} words · ${stats.today_sessions ?? 0} sessions`,
-          },
-          {
-            id: 'live' as const,
-            Icon: ScanText,
-            title: 'Document queue',
-            detail: queue.length ? queue.length + ' waiting' : 'Queue is empty',
-          },
-          {
-            id: 'scribble-ai' as const,
-            Icon: Bot,
-            title: 'Scribble AI',
-            detail: 'Draft or revise on this PC',
-          },
-        ].map(({ id, Icon, title, detail }) => (
-          <button key={title} type="button" className="text-left" onClick={() => onNavigate(id)}>
-            <Card className="h-full border-border/50 p-4 transition-all hover:-translate-y-0.5 hover:border-primary/40">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/12 text-primary">
-                <Icon className="h-4 w-4" />
-              </span>
-              <p className="mt-3 text-[13px] font-semibold text-foreground">{title}</p>
-              <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{detail}</p>
-            </Card>
-          </button>
-        ))}
-      </div>
-
-      <div className="grid min-h-[400px] flex-1 grid-cols-1 gap-5 lg:grid-cols-[minmax(270px,34%)_minmax(0,1fr)]">
-        <OcrCard className="min-h-[380px] lg:min-h-0" advanced={false} onSendToLive={onSendToLive} />
-        <DraftingCard onSendToLive={onSendToLive} />
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-[40%] max-w-[470px]"><DeskArt /></div>
+      </section>
+      {shortcuts.length > 0 && <div className="grid gap-3 @[600px]:grid-flow-col @[600px]:auto-cols-fr">
+        {shortcuts.map(([id, Icon, title, detail, color]) => <button key={id} onClick={() => onNavigate(id)}
+          className="group flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-4 text-left hover:border-primary/60 hover:bg-accent">
+          <span className={'grid size-10 shrink-0 place-items-center rounded-xl ' + color}><Icon className="size-5" /></span>
+          <span className="min-w-0 flex-1"><strong className="block text-sm font-semibold">{title}</strong>
+          <span className="mt-1 hidden text-xs text-muted-foreground @[800px]:block">{detail}</span></span>
+          <ArrowUpRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+        </button>)}
+      </div>}
+      <div className={'grid min-h-60 flex-1 gap-5 ' + (live && !hidden.includes('analytics') ? '@[750px]:grid-cols-[1.7fr_1fr]' : '')}>
+        {live && <DraftingCard onSendToLive={onSendToLive} />}
+        {!hidden.includes('analytics') && <Activity onOpen={() => onNavigate('analytics')} />}
       </div>
     </div>
-  )
+  </div>
 }

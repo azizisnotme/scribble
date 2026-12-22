@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Bell, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useAppPolicy } from '@/lib/app-policy'
@@ -12,6 +13,7 @@ export function ControlsPanel() {
   const saved = useControls()
   const [keys, setKeys] = useState(saved.keys)
   const [corner, setCorner] = useState(saved.corner)
+  const [backgroundPlayer, setBackgroundPlayer] = useState(Boolean(saved.backgroundPlayer))
   const [error, setError] = useState('')
   const running = useTypingRunning()
   const conflict = new Set(keys).size !== 3
@@ -27,20 +29,25 @@ export function ControlsPanel() {
       </label>)}
     </div>
     <label className="flex items-center justify-between gap-3 text-sm">
-      <span>Floating mini-player<span className="block text-xs text-muted-foreground">Shows progress, pause and stop above other windows.</span></span>
+      <span>Floating mini-player<span className="block text-xs text-muted-foreground">Shows progress and controls above other windows during Standard typing.</span></span>
       <select className="rounded-lg bg-secondary p-2 text-xs capitalize" disabled={!policy.overlayOn} value={corner} onChange={e => setCorner(e.target.value)}>
         {['bottom-right','bottom-left','top-right','top-left','off'].map(v => <option key={v} value={v}>{v.replace('-', ' ')}</option>)}
       </select>
     </label>
+    <label className="flex items-center gap-2 text-sm has-disabled:text-muted-foreground">
+      <input type="checkbox" className="size-4 accent-primary" disabled={!policy.overlayOn || corner === 'off'}
+        checked={backgroundPlayer} onChange={e => setBackgroundPlayer(e.target.checked)} />
+      Also show the mini-player during background typing
+    </label>
     <div className="flex flex-wrap items-center gap-2">
       <Button size="sm" disabled={running || conflict} onClick={async () => {
         try {
-          await applyControls(policy.hotkeysOn, { keys, corner })
+          await applyControls(policy.hotkeysOn, { keys, corner, backgroundPlayer })
           setError('')
           toast('Typing controls saved.')
         } catch (e) { setError(String(e)) }
       }}>Save controls</Button>
-      <Button size="sm" variant="ghost" onClick={() => { setKeys([9,10,11]); setCorner('bottom-right'); setError('') }}>Defaults</Button>
+      <Button size="sm" variant="ghost" onClick={() => { setKeys([9,10,11]); setCorner('off'); setBackgroundPlayer(false); setError('') }}>Defaults</Button>
       <span className="text-xs text-muted-foreground">{running ? 'Finish the run to save changes.' : !policy.hotkeysOn ? 'Your workspace has disabled shortcuts.' : ''}</span>
     </div>
     {(conflict || error) && <p role="alert" className="text-sm text-destructive">{conflict ? 'Choose three different keys.' : error}</p>}
@@ -76,5 +83,8 @@ export function Notifications() {
       window.removeEventListener(STORAGE_ERROR_EVENT, show)
     }
   }, [])
-  return message ? <button role="status" className="fixed bottom-16 left-1/2 z-[100] max-w-md -translate-x-1/2 rounded-xl border border-primary/40 bg-card px-5 py-3 text-left text-sm text-foreground shadow-xl" onClick={() => setMessage('')}>{message}</button> : null
+  return message ? <div role="status" className="fixed bottom-24 left-1/2 z-[100] flex w-max max-w-[min(90vw,500px)] -translate-x-1/2 items-center gap-3 rounded-xl border border-primary/50 bg-card px-4 py-3 text-sm font-medium text-foreground shadow-xl">
+    <Bell className="size-4 shrink-0 text-primary" />{message}
+    <button className="rounded p-1 hover:bg-secondary" aria-label="Dismiss notification" onClick={() => setMessage('')}><X className="size-4" /></button>
+  </div> : null
 }

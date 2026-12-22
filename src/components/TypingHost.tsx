@@ -26,8 +26,19 @@ export function TypingHost() {
   useTypingEvents({
     onCountdown: ({ remainingMs }) => handleTypingCountdown(remainingMs),
     onProgress: handleTypingProgress,
-    onDone: handleTypingDone,
-    onError: handleTypingError,
+    onDone: done => {
+      const run = typingSessionSnapshot()
+      handleTypingDone(done)
+      if (run.running && done.reason !== 'error') {
+        toast(done.reason === 'completed'
+          ? 'Finished typing ' + run.wordTotal.toLocaleString() + (run.wordTotal === 1 ? ' word.' : ' words.')
+          : 'Typing stopped after ' + done.total.toLocaleString() + ' characters.')
+      }
+    },
+    onError: message => {
+      handleTypingError(message)
+      toast(message)
+    },
     onPauseChange: handleTypingPauseChange,
     onHotkeyStart: () => {
       const rules = policySnapshot()

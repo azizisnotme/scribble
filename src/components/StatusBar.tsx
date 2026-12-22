@@ -1,82 +1,39 @@
-import { Pause, Play, Square } from 'lucide-react'
-
+import { CircleAlert, CircleCheck, Pause, Play, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { stopTypingSession, toggleTypingSessionPause, useTypingSession } from '@/lib/typing-session'
+import { useControls } from '@/lib/preferences'
+import { useAppPolicy } from '@/lib/app-policy'
+import { cn } from '@/lib/utils'
 
 interface StatusBarProps {
   message?: string
-  progress?: number
   onOpenLive?: () => void
 }
 
-export function StatusBar({ message = 'idle', progress = 0, onOpenLive }: StatusBarProps) {
+export function StatusBar({ message = 'Ready', onOpenLive }: StatusBarProps) {
   const session = useTypingSession()
-  const wordGoal = session.wordTotal
-  const wordDone = wordGoal > 0 ? session.wordIndex : 0
-  const sessionProgress = session.running && wordGoal > 0 ? wordDone / wordGoal : progress
-  const pct = Math.min(100, Math.max(0, Math.round(sessionProgress * 100)))
-  const visibleMessage = session.running || session.error ? session.message : message
-
-  return (
-    <footer
-      className="flex shrink-0 items-center gap-3 border-t border-border/40 bg-sidebar px-4 py-2.5 sm:px-6"
-      role="status"
-      aria-live="polite"
-    >
-      <span
-        className={
-          session.running
-            ? 'relative flex h-2 w-2'
-            : 'h-2 w-2 rounded-full bg-muted-foreground/40'
-        }
-      >
-        {session.running && (
-          <>
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-          </>
-        )}
-      </span>
-      <button
-        type="button"
-        className="min-w-0 flex-1 truncate text-left text-[12px] text-muted-foreground hover:text-foreground"
-        onClick={session.running ? onOpenLive : undefined}
-        disabled={!session.running}
-      >
-        {visibleMessage}
-      </button>
-      {session.running && (
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7"
-            aria-label={session.paused ? 'Resume typing' : 'Pause typing'}
-            onClick={() => void toggleTypingSessionPause()}
-          >
-            {session.paused ? <Play /> : <Pause />}
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7 text-destructive"
-            aria-label="Stop typing"
-            onClick={() => void stopTypingSession()}
-          >
-            <Square />
-          </Button>
-        </div>
-      )}
-      {wordGoal > 0 && (
-        <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
-          {wordDone.toLocaleString()}/{wordGoal.toLocaleString()} words
-        </span>
-      )}
-      <div className="h-1.5 w-40 max-w-[35vw] overflow-hidden rounded-full bg-secondary">
-        <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
-      </div>
-    </footer>
-  )
+  const {keys} = useControls()
+  const {hotkeysOn} = useAppPolicy()
+  const pct = Math.floor(session.typed * 100 / Math.max(1, session.total))
+  const counting = session.countdownMs > 0
+  const label = session.paused ? 'Paused' : counting ? 'Starting in ' + Math.ceil(session.countdownMs / 1000) + 's' : session.background ? 'Background typing' : 'Typing'
+  if (!session.running) return <footer className="flex h-10 shrink-0 items-center gap-2 border-t border-border bg-sidebar px-5 text-xs text-muted-foreground">
+    {session.error ? <CircleAlert className="size-4 text-destructive" /> : <CircleCheck className="size-4 text-primary" />}
+    <span className="flex-1 truncate" title={session.error || message}>{session.error || message}</span>
+    {onOpenLive && <button className="flex items-center gap-2 font-semibold hover:text-primary" onClick={onOpenLive}>
+      {session.error ? 'Review in Live' : 'Open Live'} {hotkeysOn && <span className="font-normal text-muted-foreground">· F{keys[0]} starts typing</span>}
+    </button>}
+  </footer>
+  return <footer className={cn('relative flex shrink-0 items-center gap-3 border-t px-5 py-3', session.paused ? 'border-amber-400/40 bg-amber-400/10' : 'border-primary/40 bg-primary/10')}>
+    <strong className="text-xl tabular-nums">{pct}%</strong>
+    <button className="min-w-0 flex-1 truncate text-left hover:underline" title={session.target} onClick={onOpenLive}>
+      <span className="block truncate text-sm font-semibold" role="status">{label} · {session.target}</span>
+      <span className="text-xs tabular-nums text-muted-foreground">{session.wordIndex} / {session.wordTotal} words · {session.wpm} WPM</span>
+    </button>
+    <Button variant="secondary" onClick={() => void toggleTypingSessionPause()}>
+      {session.paused ? <Play /> : <Pause />}{session.paused ? 'Resume' : 'Pause'} {hotkeysOn && <kbd className="text-xs opacity-70">F{keys[2]}</kbd>}
+    </Button>
+    <Button variant="destructive" onClick={() => void stopTypingSession()}><Square /> Stop {hotkeysOn && <kbd className="text-xs opacity-70">F{keys[1]}</kbd>}</Button>
+    <div className="absolute inset-x-0 bottom-0 h-1 bg-secondary"><div className="h-full bg-primary transition-[width]" style={{width:pct + '%'}} /></div>
+  </footer>
 }

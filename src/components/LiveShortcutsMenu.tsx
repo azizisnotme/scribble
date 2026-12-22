@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Keyboard, ChevronDown } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
+import { useAppPolicy } from '@/lib/app-policy'
 import { useControls } from '@/lib/preferences'
 
 const SHORTCUTS = [
@@ -13,12 +14,20 @@ const SHORTCUTS = [
 
 export function LiveShortcutsMenu({ className }: { className?: string }) {
   const { keys } = useControls()
+  const { hotkeysOn } = useAppPolicy()
   const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [open])
 
   return (
     <div className={cn('relative', className)}>
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="inline-flex h-9 items-center gap-2 rounded-xl border border-border/60 bg-secondary/50 px-3 text-[12px] font-semibold text-foreground shadow-sm hover:bg-secondary"
       >
@@ -39,7 +48,7 @@ export function LiveShortcutsMenu({ className }: { className?: string }) {
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               Live typing keys
             </p>
-            <ul className="space-y-2">
+            {hotkeysOn ? <ul className="space-y-2">
               {SHORTCUTS.map((s, index) => (
                 <li key={s.keys} className="flex items-start justify-between gap-3 text-[12px]">
                   <div>
@@ -51,9 +60,9 @@ export function LiveShortcutsMenu({ className }: { className?: string }) {
                   </kbd>
                 </li>
               ))}
-            </ul>
+            </ul> : <p className="text-sm">Global shortcuts are turned off for this workspace.</p>}
             <p className="mt-3 border-t border-border/50 pt-2 text-[11px] leading-relaxed text-muted-foreground">
-              Stop and pause work from any screen while a session is active. Background mode requires a compatible editor selected in Live.
+              Ctrl K opens search. Stop and pause work across screens when global shortcuts are enabled.
             </p>
           </div>
         </>

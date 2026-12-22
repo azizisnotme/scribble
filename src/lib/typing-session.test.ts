@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AppPolicy } from '@/lib/app-policy'
-import { liveDraftSnapshot, setLiveDraft, readRecovery, queueLiveDraft, loadQueuedDraft, editQueued, discardRecovery } from '@/lib/live-draft'
+import { liveDraftSnapshot, setLiveDraft, readRecovery, queueLiveDraft, loadQueuedDraft, moveQueued, editQueued, discardRecovery } from '@/lib/live-draft'
 import { pushTextToLiveBuffer } from '@/lib/live-buffer-bridge'
 import { startTyping } from '@/lib/typing-engine'
 import {
@@ -65,6 +65,21 @@ describe('Live drafts and global hotkeys', () => {
     discardRecovery()
   })
 
+  it('moves queue entries together with their speed and rejects invalid moves', async () => {
+    queueLiveDraft('one')
+    queueLiveDraft('two')
+    editQueued(1, { wpm: 305 })
+    expect(moveQueued(0, -1)).toBe(false)
+    expect(moveQueued(1, 1)).toBe(false)
+    expect(moveQueued(1, -1)).toBe(true)
+    expect(loadQueuedDraft()).toBe(true)
+    expect(liveDraftSnapshot()).toBe('two')
+    await startSavedTypingSession()
+    expect(startTyping).toHaveBeenCalledWith('two', expect.objectContaining({ wpm: 305 }))
+    handleTypingDone({ reason: 'completed', total: 3, repairs: 0 })
+    expect(liveDraftSnapshot()).toBe('one')
+  })
+
   it('stages multiple drafts in order with individual timing', async () => {
     queueLiveDraft('first')
     queueLiveDraft('second')
@@ -76,6 +91,18 @@ describe('Live drafts and global hotkeys', () => {
     expect(startTyping).toHaveBeenCalledWith('second', expect.objectContaining({ wpm: 77, startDelayMs: 5000 }))
     handleTypingDone({ reason: 'completed', total: 6, repairs: 0 })
     expect(loadQueuedDraft()).toBe(false)
+  })
+
+  it.each(['cancelled', 'error'] as const)('keeps the interrupted draft ahead of the queue after %s', async reason => {
+    setLiveDraft('important')
+    await startSavedTypingSession()
+    queueLiveDraft('next')
+    handleTypingDone({ reason, total: 2, repairs: 0 })
+    expect(liveDraftSnapshot()).toBe('important')
+    expect(readRecovery()?.remaining).toBe('portant')
+    expect(loadQueuedDraft()).toBe(true)
+    expect(liveDraftSnapshot()).toBe('next')
+    discardRecovery()
   })
 
   it.each(['completed', 'cancelled', 'error'] as const)('loads pending text after %s', async reason => {

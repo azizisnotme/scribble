@@ -423,31 +423,41 @@ async fn type_mistake_then_correct(
     Ok(())
 }
 
-async fn run_countdown(app: &AppHandle, total_ms: u64, cancel: &AtomicBool) -> bool {
-    if total_ms == 0 {
-        return true;
-    }
-    let started = Instant::now();
-    let mut last_emit = u64::MAX;
-    while started.elapsed().as_millis() < total_ms as u128 {
+// Count only unpaused time. Never release the focus lock step while paused,
+// even when a pause arrives on the last countdown tick.
+async fn run_countdown(
+    total_ms: u64,
+    cancel: &AtomicBool,
+    pause: &AtomicBool,
+    mut emit: impl FnMut(u64),
+) -> bool {
+    let mut remaining = Duration::from_millis(total_ms);
+    let mut last_tick = None;
+    loop {
         if cancel.load(Ordering::Relaxed) {
             return false;
         }
-        let elapsed = started.elapsed().as_millis() as u64;
-        let remaining = total_ms.saturating_sub(elapsed);
-        if remaining / 100 != last_emit / 100 || remaining == 0 {
-            last_emit = remaining;
-            let _ = app.emit(
-                "typing://countdown",
-                CountdownEvent {
-                    remaining_ms: remaining,
-                },
-            );
+        if pause.load(Ordering::Relaxed) {
+            sleep(Duration::from_millis(25)).await;
+            continue;
         }
-        sleep(Duration::from_millis(50)).await;
+        if remaining.is_zero() {
+            if total_ms > 0 {
+                emit(0);
+            }
+            return !cancel.load(Ordering::Relaxed);
+        }
+        let ms = remaining.as_millis().max(1) as u64;
+        if last_tick != Some(ms / 100) {
+            last_tick = Some(ms / 100);
+            emit(ms);
+        }
+        let start = Instant::now();
+        sleep(remaining.min(Duration::from_millis(25))).await;
+        if !pause.load(Ordering::Relaxed) {
+            remaining = remaining.saturating_sub(start.elapsed());
+        }
     }
-    let _ = app.emit("typing://countdown", CountdownEvent { remaining_ms: 0 });
-    !cancel.load(Ordering::Relaxed)
 }
 
 async fn run_typing(
@@ -475,7 +485,11 @@ async fn run_typing(
         .transpose()?;
     let scribble = scribble_hwnd(&app);
 
-    if !run_countdown(&app, opts.start_delay_ms, &cancel).await {
+    if !run_countdown(opts.start_delay_ms, &cancel, &pause, |remaining_ms| {
+        let _ = app.emit("typing://countdown", CountdownEvent { remaining_ms });
+    })
+    .await
+    {
         return Ok(false);
     }
 
@@ -545,7 +559,7 @@ async fn run_typing(
         );
     };
 
-    emit_progress(&app, 0, 0, false);
+    emit_progress(&app, 0, 0, pause.load(Ordering::Relaxed));
 
     let mut next = Instant::now();
     let mut last_progress = next;
@@ -675,6 +689,31 @@ async fn run_typing(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn countdown_stays_frozen_until_resume_and_can_be_cancelled() {
+        let cancel = AtomicBool::new(false);
+        let pause = AtomicBool::new(false);
+        let mut ticks = Vec::new();
+        let run = run_countdown(20, &cancel, &pause, |ms| {
+            ticks.push(ms);
+            if ms > 0 {
+                pause.store(true, Ordering::Relaxed);
+            }
+        });
+        tokio::pin!(run);
+        assert!(tokio::time::timeout(Duration::from_millis(80), &mut run)
+            .await
+            .is_err());
+        pause.store(false, Ordering::Relaxed);
+        assert!(tokio::time::timeout(Duration::from_secs(2), run)
+            .await
+            .unwrap());
+
+        pause.store(true, Ordering::Relaxed);
+        cancel.store(true, Ordering::Relaxed);
+        assert!(!run_countdown(0, &cancel, &pause, |_| panic!("unexpected tick")).await);
+    }
 
     #[cfg(windows)]
     #[test]

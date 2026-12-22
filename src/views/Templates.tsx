@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Copy, FilePlus2, Send, Trash2 } from 'lucide-react'
 
+import { toast } from '@/lib/preferences'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { storageGetJson, storageSetJson } from '@/lib/storage'
@@ -37,11 +38,14 @@ const PRESETS: Template[] = [
 
 function loadTemplates(): Template[] {
   const parsed = storageGetJson<Template[] | null>(TEMPLATE_KEY, null)
-  return Array.isArray(parsed) && parsed.length ? parsed : PRESETS
+  return Array.isArray(parsed) ? parsed : PRESETS
 }
 
 export function Templates({ onSendToLive }: { onSendToLive: (text: string) => void }) {
   const [templates, setTemplates] = useState(loadTemplates)
+  const [removed, setRemoved] = useState<Template[]>([])
+  const [query, setQuery] = useState('')
+  const visible = templates.filter(item => (item.title + ' ' + item.body).toLowerCase().includes(query.trim().toLowerCase()))
   const [copied, setCopied] = useState<string | null>(null)
 
   const persist = (next: Template[]) => {
@@ -56,10 +60,12 @@ export function Templates({ onSendToLive }: { onSendToLive: (text: string) => vo
       window.setTimeout(() => setCopied(null), 1600)
     } catch {
       setCopied(null)
+      toast('Clipboard unavailable. Select the template text and press Ctrl C.')
     }
   }
 
   const addTemplate = () => {
+    setQuery('')
     persist([{ id: crypto.randomUUID(), title: 'New template', body: '' }, ...templates])
   }
 
@@ -69,7 +75,7 @@ export function Templates({ onSendToLive }: { onSendToLive: (text: string) => vo
 
   return (
     <div className="h-full min-h-0 overflow-auto px-6 pb-6">
-      <div className="mx-auto grid max-w-4xl gap-4 py-2">
+      <div className="mx-auto grid max-w-5xl gap-4 py-5">
         <Card className="border-border/60 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -82,8 +88,14 @@ export function Templates({ onSendToLive }: { onSendToLive: (text: string) => vo
             </Button>
           </div>
         </Card>
+        <div className="flex items-center gap-3">
+          <input className="desk-field" type="search" value={query} aria-label="Search templates" placeholder="Search templates…" onChange={e => setQuery(e.target.value)} />
+          {removed.length > 0 && <Button variant="secondary" onClick={() => { setQuery(''); persist([removed[0], ...templates]); setRemoved(removed.slice(1)) }}>Undo delete</Button>}
+        </div>
+        {!templates.length && <Button variant="outline" onClick={() => { setQuery(''); persist(PRESETS); setRemoved([]) }}>Restore starter templates</Button>}
         <div className="grid gap-4 md:grid-cols-2">
-          {templates.map((template) => (
+          {!visible.length && templates.length > 0 && <p className="text-sm text-muted-foreground">No templates match that search.</p>}
+          {visible.map((template) => (
             <Card key={template.id} className="flex flex-col border-border/60 p-4">
               <div className="flex items-start justify-between gap-2">
                 <input
@@ -92,7 +104,7 @@ export function Templates({ onSendToLive }: { onSendToLive: (text: string) => vo
                   className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-foreground outline-none"
                   aria-label="Template title"
                 />
-                <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-destructive" aria-label="Delete template" onClick={() => persist(templates.filter((item) => item.id !== template.id))}>
+                <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-destructive" aria-label="Delete template" onClick={() => { setRemoved([template, ...removed]); persist(templates.filter(item => item.id !== template.id)) }}>
                   <Trash2 />
                 </Button>
               </div>

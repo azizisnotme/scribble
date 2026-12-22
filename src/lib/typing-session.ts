@@ -57,7 +57,18 @@ export const KEY_MISTAKES = 'scribble_live_mistakes'
 export const KEY_THINKING_PAUSES = 'scribble_live_thinking_pauses'
 export const MAX_TYPING_CHARS = 100_000
 
+export function destinationLabel(selected: Destination) {
+  switch (selected.mode) {
+    case 'docs': return selected.choice ? selected.choice.title + ' / ' + selected.choice.label : 'Choose a Google Docs tab'
+    case 'word': return selected.window?.name ?? 'Choose a Word document'
+    case 'background': return selected.title || 'Choose a background editor'
+    case 'standard': return selected.title || 'Focused window after countdown'
+  }
+}
+
 export interface TypingSessionState {
+  wpm: number
+  target: string
   background: boolean
   sourceText: string
   running: boolean
@@ -74,6 +85,8 @@ export interface TypingSessionState {
 }
 
 const initialState: TypingSessionState = {
+  wpm: 0,
+  target: '',
   background: false,
   sourceText: '',
   running: false,
@@ -155,6 +168,8 @@ export async function startTypingSession(text: string, options: TypingStartOptio
   activeText = payload
   update({
     sourceText: payload,
+    wpm: options.wpm ?? 220,
+    target: destinationLabel(destination),
     background: Boolean(options.document || options.background),
     running: true,
     paused: false,
@@ -281,7 +296,9 @@ export function handleTypingDone(done: TypingDone): void {
   activeText = ''
   settleWaiters(done.reason)
 
-  if (wasLive && state.sourceText === liveDraftSnapshot().replace(/\r\n?/g, '\n').trimEnd() && loadQueuedDraft()) update({ message: 'Queued text is ready in Live.' })
+  // A partial run needs its original draft for review and recovery.
+  const delivered = done.reason === 'completed' || done.total >= state.total
+  if (delivered && wasLive && state.sourceText === liveDraftSnapshot().replace(/\r\n?/g, '\n').trimEnd() && loadQueuedDraft()) update({ message: 'Queued text is ready in Live.' })
 }
 
 export function handleTypingError(message: string): void {

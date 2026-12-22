@@ -39,7 +39,7 @@ interface NavItem {
 
 export const NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', Icon: LayoutGrid },
-  { id: 'live', label: 'Live', Icon: Activity },
+  { id: 'live', label: 'Live typing', Icon: Activity },
   { id: 'scribbles', label: 'My Scribbles', Icon: PencilLine },
   { id: 'templates', label: 'Templates', Icon: FileText },
   { id: 'ocr', label: 'Extract Text', Icon: ScanText },
@@ -50,9 +50,9 @@ export const NAV: NavItem[] = [
 ]
 
 const GROUPS: { label: string; ids: NavId[] }[] = [
-  { label: 'Workspace', ids: ['dashboard', 'live'] },
-  { label: 'Write', ids: ['scribbles', 'templates', 'ocr', 'scribble-ai'] },
-  { label: 'Library', ids: ['analytics', 'account', 'admin'] },
+  { label: 'Workspace', ids: ['dashboard', 'live', 'scribble-ai'] },
+  { label: 'Library', ids: ['scribbles', 'templates', 'ocr'] },
+  { label: 'Manage', ids: ['analytics', 'account', 'admin'] },
 ]
 
 interface SidebarProps {
@@ -77,24 +77,24 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
   return (
     <aside
       className={cn(
-        'flex h-full shrink-0 flex-col border-r border-border/30 bg-sidebar/80 backdrop-blur-xl transition-[width]',
-        collapsed ? 'w-[76px]' : 'w-[76px] min-[860px]:w-[218px]',
+        'flex h-full shrink-0 flex-col border-r border-border/80 bg-sidebar transition-[width]',
+        collapsed ? 'w-[68px]' : 'w-[68px] min-[980px]:w-[208px]',
       )}
     >
       <div
         className={cn(
-          'flex items-center gap-3 pb-6 pt-6',
-          collapsed ? 'justify-center px-3' : 'justify-center px-3 min-[860px]:justify-start min-[860px]:px-5',
+          'flex h-[76px] shrink-0 items-center gap-3',
+          collapsed ? 'justify-center px-3' : 'justify-center px-3 min-[980px]:justify-start min-[980px]:px-5',
         )}
       >
         <ScribbleMarkBadge />
-        <div className={cn(collapsed ? 'hidden' : 'hidden min-[860px]:block')}>
-          <p className="font-display text-[19px] leading-none tracking-tight text-sidebar-foreground">Scribble</p>
-          <p className="mt-1 text-[11px] text-sidebar-muted">Writing workspace</p>
+        <div className={cn(collapsed ? 'hidden' : 'hidden min-[980px]:block')}>
+          <p className="font-display text-[24px] leading-none tracking-tight text-sidebar-foreground">Scribble</p>
+
         </div>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-4 overflow-auto px-3 pb-2">
+      <nav className="flex flex-1 flex-col gap-5 overflow-auto px-3 py-2">
         {GROUPS.map((group) => {
           const items = group.ids
             .map((id) => itemsById.get(id))
@@ -108,7 +108,7 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
               <p
                 className={cn(
                   'px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-sidebar-muted/80',
-                  collapsed ? 'hidden' : 'hidden min-[860px]:block',
+                  collapsed ? 'hidden' : 'hidden min-[980px]:block',
                 )}
               >
                 {group.label}
@@ -124,14 +124,14 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
                     aria-label={label}
                     onClick={() => onChange(id)}
                     className={cn(
-                      'relative flex h-10 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors',
+                      'relative flex h-10 w-full items-center gap-3 rounded-lg px-3 text-[13px] font-semibold transition-colors',
                       isActive
-                        ? 'bg-primary/15 text-primary shadow-[inset_3px_0_0_currentColor]'
+                        ? 'bg-primary/15 text-primary ring-1 ring-inset ring-primary/20'
                         : 'text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground',
                     )}
                   >
                     <Icon className="h-4 w-4 shrink-0" strokeWidth={2} />
-                    <span className={cn('truncate', collapsed ? 'hidden' : 'hidden min-[860px]:inline')}>{label}</span>
+                    <span className={cn('truncate', collapsed ? 'hidden' : 'hidden min-[980px]:inline')}>{label}</span>
                   </button>
                 )
               })}
@@ -140,7 +140,7 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
         })}
       </nav>
 
-      <div className="space-y-1 border-t border-border/30 px-3 py-4">
+      <div className="space-y-1 border-t border-border/80 px-3 py-2">
         <button
           type="button"
           title="Settings"
@@ -155,14 +155,14 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
           )}
         >
           <Settings className="h-4 w-4 shrink-0" strokeWidth={2} />
-          <span className={cn(collapsed ? 'hidden' : 'hidden min-[860px]:inline')}>Settings</span>
+          <span className={cn(collapsed ? 'hidden' : 'hidden min-[980px]:inline')}>Settings</span>
         </button>
         <button
           type="button"
           onClick={toggleCollapsed}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="hidden h-9 w-full items-center justify-center rounded-xl text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground min-[860px]:flex"
+          className="hidden h-9 w-full items-center justify-center rounded-xl text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground min-[980px]:flex"
         >
           {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </button>
