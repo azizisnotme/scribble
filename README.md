@@ -1,31 +1,30 @@
 # Scribble
 
-Native desktop typing assistant — paste text, switch windows, let Scribble type
-it into whatever has focus. OCR images locally. Optionally use a free local
-WebLLM writing assistant. One compact installer, no admin needed.
-
-The core typing, OCR, drafts, and analytics features remain local. An optional
-Supabase connection provides optional Google sign-in and the admin menu. Every
-feature is free; there are no paid tiers or upgrade gates.
+Scribble is a Windows typing assistant. Prepare a draft, choose an editor,
+and start a timed run. Standard mode types into the foreground window.
+Background mode inserts text into compatible Windows fields while you work
+elsewhere. Dedicated Word and Google Docs modes write to an existing
+document while you use another app. Image recognition, document imports, drafts and recovery run
+locally. Sign-in requires an approved Google account.
 
 ## Stack
 
 | Layer        | Tech                                                            |
 |--------------|-----------------------------------------------------------------|
-| Window shell | Tauri 2 + Edge WebView2 (Rust binary, ~5 MB)                    |
+| Window shell | Tauri 2 + Edge WebView2                    |
 | Frontend     | React 19, TypeScript, Tailwind 4, shadcn/ui, lucide-react       |
 | Typing core  | Rust + [`enigo`](https://crates.io/crates/enigo) (SendInput)    |
 | Hotkeys      | `tauri-plugin-global-shortcut` (F9 start, F10 cancel)           |
 | OCR          | `tesseract.js` (WASM, lazy-loaded the first time you scan)      |
 | Analytics    | `localStorage` (no telemetry)                                   |
 | AI chat      | Hardware-adaptive WebLLM running locally through WebGPU         |
-| Accounts     | Supabase Auth + Google OAuth (optional)                          |
+| Accounts     | Supabase Auth + Google OAuth                          |
 
 There is **no Python runtime** in the shipped app.
 
 ## Quick start
 
-Prereqs: Node 18+, Rust (via [rustup](https://rustup.rs/)), and MSVC Build
+Prereqs: Node 22.13+, Rust (via [rustup](https://rustup.rs/)), and MSVC Build
 Tools on Windows.
 
 ```bat
@@ -33,22 +32,25 @@ Tools on Windows.
 npm install
 npm run tauri:dev
 
-:: production build (NSIS .exe + WiX .msi, both per-user)
+:: per-user Windows installer (see RELEASE.md for signing)
 build.bat
 ```
 
-Built installers land in `src-tauri/target/release/bundle/`:
+The standard Windows installer downloads WebView2 if it is missing. For a build
+with the WebView2 installer included, pass `--config src-tauri/tauri.offline.json`
+to `tauri build`. Both configurations use the same output name. Keep each
+build with its own signature. See [Release checks](RELEASE.md).
+
+The NSIS installer lands in `src-tauri/target/release/bundle/`:
 
 - `nsis/Scribble_<ver>_x64-setup.exe`
-- `msi/Scribble_<ver>_x64_en-US.msi`
 
-Either one installs into `%LocalAppData%\Scribble` and does **not** trigger a
+It installs into `%LocalAppData%\Scribble` and does **not** trigger a
 UAC prompt.
 
 ## Google sign-in and admin setup
 
-The app works without account configuration. To enable Google sign-in and the
-admin menu:
+Configure Google sign-in and the admin menu before distributing a build.
 
 1. Create a project at [Supabase](https://supabase.com/).
 2. Open the project's **SQL Editor**, paste the contents of
@@ -133,17 +135,91 @@ operating system credential vault rather than stored in WebView
 ### Live typing
 
 Paste text, choose a speed and countdown, then press **Start** or **F9**.
-Select a target window or focus the destination during the countdown.
+In **Standard** mode, select a target window or focus it during the countdown.
 On Windows, Scribble checks the target before each keystroke and stops
 if a different window takes focus. **F10** cancels and **F11** pauses or resumes.
 
-Live saves edits immediately. **Undo clear** restores the cleared text until
-you replace it or leave Live. Sending new text during a run queues it for
-when the run ends. Sending another draft replaces the queued one.
+For **Background** mode, place the cursor in a Windows editor with no text
+selected. In Live, choose Background, refresh the list, choose the editor
+and start. Other windows can keep focus. For an editor with multiple
+multiline fields, click the desired field first. Scribble uses the last
+focused compatible field when Windows exposes one. Browser
+documents and custom editors generally require Standard mode. Moving the
+cursor or closing the editor stops the run. Typos and deletion repair are
+disabled in Background mode. Pick the destination again after an app restart.
+
+#### Choose an existing document
+
+- **Word** works with the running Windows desktop version of Microsoft Word.
+  Place a single cursor in the body of an editable document. Switch back to
+  Scribble and select **Live → Word**. Refresh and choose the document before
+  starting. A hidden Windows PowerShell helper connects to the running Word
+  instance and inserts text into a duplicate of the selected range. It never
+  starts Word, creates a file, saves the document or activates a window.
+  If Word has multiple instances, only the one available through Office
+  automation is listed. Word for the web uses Standard mode.
+- **Google Docs** requires internet access. Choose **Live → Google Docs →
+  Connect Google Docs**. Complete Google consent in the browser with your
+  current Scribble account. Paste the existing document's editing link,
+  click **Find tabs**, check the displayed document and tab, then start.
+  Scribble appends to the **end of that document tab**, independently of
+  the browser caret. It sends small batches paced by WPM. An edit from a
+  collaborator can stop the run. Closing the browser tab does not cancel
+  a run. Use **F10** to stop. A pending batch may still finish. Check the
+  last edit before resuming if a network request times out.
+- **Other websites** use Standard mode. Activate the correct tab in the
+  desired browser window, click the text field, then select the window in
+  Live. Standard mode needs focus. Scribble checks the window, process
+  and Chromium or Firefox window title. A title change can stop typing.
+  Two tabs with identical titles cannot reliably be distinguished.
+- **Scribble AI** uses the destination you select in Live. Typing plans
+  skip launch, navigation and shortcut steps. If nothing is selected,
+  choose the existing target in Live and retry the step. Separate open-only
+  requests still launch websites and apps. The mini-player starts off for
+  new installations and stays hidden for background writes.
+
+#### Google project setup for maintainers
+
+Enable the [Google Docs API](https://console.cloud.google.com/apis/library/docs.googleapis.com)
+in the project that owns the Google OAuth client used by Supabase.
+Add `https://www.googleapis.com/auth/documents` to the consent configuration.
+This [sensitive scope](https://developers.google.com/workspace/docs/api/auth)
+grants access to all Google Docs for the account. Include test accounts
+while the project is in testing and complete any required verification
+before public distribution. Normal sign-in does not request this scope.
+Only the **Connect Google Docs** action requests it. The grant is kept
+in memory. Reconnect after restarting Scribble or when the grant expires.
+
+Scribble requests only names, tab IDs and revision metadata for the supplied
+document. Writes use [tab-specific locations](https://developers.google.com/workspace/docs/api/how-tos/tabs)
+and a [required revision](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/batchUpdate).
+Text sent to Google becomes part of the selected document and is visible
+to anyone with access to it.
+
+#### Drafts and recovery
+
+Live saves edits immediately. **History** retains up to 12 draft snapshots
+on this device. Clearing the editor leaves history intact. Review **History**
+and dismiss any recovery prompt before leaving sensitive content on a shared PC.
+
+**Import** reads plain text, DOCX body text and text-based PDF files locally.
+For scanned pages, use Extract Text with an image. Selecting multiple files
+queues them in order. Each queued item can have its own speed and delay.
+The next draft loads after a Live run. Verify the destination before starting it.
+
+**Resume** starts a new run from the saved character offset. **Load rest**
+puts that text in the editor for review. Check the end of the receiving
+document first. After an unexpected shutdown, progress may lag behind
+the last characters actually written. A new Live run replaces recovery.
+
+Change the three global function keys and the floating player's corner
+in Settings. The start shortcut and button share the same policy checks.
+Estimates use five characters per word and exclude variable pauses and repairs.
 
 To check Windows typing on an interactive desktop, run
 `./scripts/test-windows-typing.ps1` from PowerShell. It briefly focuses a
-temporary text box and checks multiline input, Unicode, and Backspace.
+temporary text box and checks Unicode, Backspace and insertion into a second
+unfocused editor while the first keeps focus.
 The regular Rust test suite skips this interactive check.
 
 ### OCR scanner
@@ -170,7 +246,7 @@ can export or restore all Scribble local data.
 Cobalt, Bloodlust, Toxic, Sketch, Classic Light, Classic Dark — all
 hot-swap. Stored locally.
 
-## Keyboard shortcuts
+## Default keyboard shortcuts
 
 | Key            | Action                                                |
 |----------------|-------------------------------------------------------|
@@ -179,33 +255,20 @@ hot-swap. Stored locally.
 | **F11**        | Pause or resume the active typing run                 |
 | **Ctrl+Enter** | Send a message in AI Core                             |
 
-If another app already owns F9 or F10, the in-app buttons still work.
+If another app owns one of these keys, choose an alternative in Settings.
+The in-app controls remain available. Settings also provides seven accent
+overrides and a choice of four mini-player positions.
 
 ## Optimization notes
 
-- Frontend initial JS payload: **~110 KB gzipped**. `tesseract.js` is a
-  separate ~20 KB stub chunk that pulls down the WASM blob lazily on
-  first OCR scan.
-- Rust release profile: `opt-level = "z"`, `lto = "fat"`,
-  `codegen-units = 1`, `strip = true`, `panic = "abort"`. Cold build
-  takes 5–10 minutes; warm rebuilds are seconds.
-- Installer (per-user) targets both `nsis` and `msi`. The NSIS installer
-  is typically smaller; the MSI is friendlier for managed environments
-  (Group Policy, intune, etc.).
+The app loads the writing engine when you open Scribble AI. It loads the
+OCR engine when you scan, and the document parser when you import a file.
+The floating player uses its own lightweight view. During a run Scribble
+keeps a limited excerpt around the current word to avoid laying out the
+full document on every progress update.
 
-## Recommendations for future work
-
-- **Sign the installers** — get a code-signing cert (~$70–200/yr) so
-  SmartScreen / browsers stop warning. Configure under
-  `bundle.windows.signCommand` in `tauri.conf.json`.
-- **Background tab targeting** — re-implement the legacy "type into
-  Brave/Chrome via CDP" path using `tauri-plugin-http` or a small Rust
-  CDP client. Lives orthogonally to the foreground typing engine.
-- **Cloud sync of scribbles + analytics** — wire a `Sync` button to a
-  Cloudflare D1 / Supabase backend. Keep `localStorage` as the offline
-  cache.
-- **Optional content sync** — if added later, keep it opt-in and retain the
-  local backup format as the source of portability.
+See [release checks and integration notes](RELEASE.md) for installer
+profiles, updater signing and the compatibility limits of background typing.
 
 ## What was removed / merged in v0.2
 

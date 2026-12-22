@@ -2,12 +2,15 @@ import { open } from '@tauri-apps/plugin-shell'
 
 import { streamGenerate } from '@/lib/ai-runtime'
 import { policySnapshot } from '@/lib/app-policy'
-import { focusHwnd, focusWindow, foregroundWindow, launchApp, pressKeys, type DesktopWindow } from '@/lib/desktop'
+import { focusWindow, foregroundWindow, launchApp, pressKeys, type DesktopWindow } from '@/lib/desktop'
 import { inTauri } from '@/lib/ipc'
 import { pushTextToLiveBuffer } from '@/lib/live-buffer-bridge'
 import { clampWpm, loadSavedWpm } from '@/lib/live-speed'
 import { SCRIBBLE_TASK_WRITER_SYSTEM } from '@/lib/scribble-ai'
 import {
+  destinationOptions,
+  getDestination,
+  type Destination,
   KEY_AUTO_REPAIR,
   KEY_MISTAKES,
   KEY_THINKING_PAUSES,
@@ -106,7 +109,9 @@ const NO_RETRY = new Set<TaskToolId>(['type_text', 'press_keys', 'open_app', 'op
 const MAX_HISTORY = 200
 const MAX_ATTEMPTS = 3
 const WINDOW_WAIT_MS = 15_000
-const UNTARGETED_TYPING_DELAY_MS = 5_000
+// Old saved plans and local models can include launch, navigation or shortcut
+// steps. Filter newly created plans and enforce the same rule at execution.
+const TYPING_STEPS = new Set<TaskToolId>(['write', 'type_text', 'note', 'confirm', 'to_live'])
 
 let tasks: ScribbleTask[] = load()
 let activeId: string | null = tasks.find((task) => task.status === 'paused' || task.status === 'awaiting')?.id ?? null
@@ -267,7 +272,7 @@ function readFlag(key: string): string {
   }
 }
 
-async function typeIntoTarget(task: ScribbleTask, text: string): Promise<string> {
+async function typeIntoTarget(selected: Destination, text: string, instruction: string): Promise<string> {
   if (!text.trim()) throw new Error('There is nothing to type yet. Add a write step first.')
   const policy = policySnapshot()
   if (!typingAsAdmin && (!policy.typingOn || policy.readOnly)) {
@@ -279,26 +284,31 @@ async function typeIntoTarget(task: ScribbleTask, text: string): Promise<string>
   const speed = !typingAsAdmin && policy.defaultWpm > 0 ? policy.defaultWpm : saved
   const wpm = clampWpm(!typingAsAdmin && policy.maxWpm > 0 ? Math.min(speed, policy.maxWpm) : speed)
 
-  let hwnd = task.targetHwnd ?? 0
-  if (hwnd && !(await focusHwnd(hwnd))) {
-    const again = task.targetTitle ? await focusWindow(task.targetTitle).catch(() => null) : null
-    hwnd = again?.hwnd ?? 0
-    task.targetHwnd = hwnd || undefined
+  if (cancelFlag) throw new Error('Cancelled.')
+  if (selected !== getDestination()) throw new Error('The destination changed. Check Live and retry.')
+  if (selected.mode === 'standard' && !selected.hwnd) {
+    throw new Error('Select the existing window or document in Live, then retry this step.')
   }
+  const requested = instruction.match(/\b(?:into|in|on|inside)\s+(?:(?:the|my|this|that|current|open|existing)\s+)*(google docs?|microsoft word|word|notepad)\b/i)?.[1]
+  if (requested) {
+    const title = selected.mode === 'docs' ? 'Google Docs' : selected.mode === 'word' ? 'Word' : selected.title ?? ''
+    const match = /docs?/i.test(requested) ? /google docs/i : /word/i.test(requested) ? /\bword\b/i : /notepad/i
+    if (!match.test(title)) throw new Error('Select the requested ' + requested + ' destination in Live, then retry.')
+  }
+  if (selected.mode !== 'standard' && policy.forceRepair) throw new Error('This workspace requires Standard mode.')
   await startTypingSession(payload, {
     wpm,
-    startDelayMs: hwnd ? 400 : UNTARGETED_TYPING_DELAY_MS,
-    targetWindowHwnd: hwnd,
+    startDelayMs: 400,
     autoRepair: policy.forceRepair || readFlag(KEY_AUTO_REPAIR) !== '0',
     mistakesEnabled: policy.allowTypos && readFlag(KEY_MISTAKES) === '1',
     thinkingPauses: policy.allowPauses && readFlag(KEY_THINKING_PAUSES) === '1',
     mistakeChance: 0.02,
+    ...destinationOptions(selected),
   })
   const reason = await waitForTypingSession()
   if (reason === 'cancelled') throw new Error('Typing was stopped.')
   if (reason === 'error') throw new Error(typingSessionSnapshot().error || 'Typing could not finish. Click the window you want and press Retry.')
-  const where = task.targetTitle ? ` into ${task.targetTitle}` : ''
-  return `Typed ${payload.trim().split(/\s+/).length} words${where}.`
+  return `Typed ${payload.trim().split(/\s+/).length} words into the selected destination.`
 }
 
 async function openLink(task: ScribbleTask, url: string): Promise<string> {
@@ -313,7 +323,7 @@ async function openLink(task: ScribbleTask, url: string): Promise<string> {
   return opened ? `Opened ${url} in ${opened.title}` : `Opened ${url}`
 }
 
-async function runTool(task: ScribbleTask, current: TaskStep): Promise<string> {
+async function runTool(task: ScribbleTask, current: TaskStep, selected: Destination): Promise<string> {
   const input = current.input.trim()
   switch (current.tool) {
     case 'open_app': {
@@ -352,13 +362,13 @@ async function runTool(task: ScribbleTask, current: TaskStep): Promise<string> {
       return `Wrote ${words} words.`
     }
     case 'type_text':
-      return typeIntoTarget(task, resolveText(task, current.input))
+      return typeIntoTarget(selected, resolveText(task, current.input), task.instruction)
     case 'press_keys':
       await pressKeys(input, task.targetHwnd)
       return `Pressed ${input}`
     case 'to_live':
       pushTextToLiveBuffer(resolveText(task, current.input))
-      return 'The text is in Live. Press F9 when you want Scribble to type it.'
+      return 'The text is in Live. Press Start when you want Scribble to type it.'
     case 'confirm':
       return input || 'Confirmed.'
     default:
@@ -370,6 +380,8 @@ async function execute(taskId: string) {
   if (runningId) return
   const task = tasks.find((item) => item.id === taskId)
   if (!task) return
+  const selected = getDestination()
+  const typing = task.steps.some(item => item.tool === 'type_text')
   runningId = taskId
   pauseFlag = false
   cancelFlag = false
@@ -396,6 +408,11 @@ async function execute(taskId: string) {
       }
       const current = task.steps[index]
       if (current.status === 'done' || current.status === 'skipped') continue
+      if (typing && !TYPING_STEPS.has(current.tool)) {
+        current.status = 'skipped'
+        current.result = 'Using the existing Live destination.'
+        continue
+      }
       if (current.sensitive && !current.approved) {
         task.status = 'awaiting'
         task.cursor = index
@@ -407,7 +424,7 @@ async function execute(taskId: string) {
       task.cursor = index
       touch(task)
       try {
-        current.result = await runTool(task, current)
+        current.result = await runTool(task, current, selected)
         if (cancelFlag) continue
         current.status = 'done'
         current.error = ''
@@ -454,7 +471,7 @@ function toolFrom(raw: string | undefined): TaskToolId {
 /** Build a task from steps Scribble AI wrote. Returns null when the steps are unusable. */
 export function createTask(instruction: string, draft: TaskDraft, context = ''): ScribbleTask | null {
   const text = instruction.trim()
-  const steps = (draft.steps ?? [])
+  let steps = (draft.steps ?? [])
     .map((item) => {
       const tool = toolFrom(item.tool)
       const input = String(item.input ?? '').trim()
@@ -462,6 +479,7 @@ export function createTask(instruction: string, draft: TaskDraft, context = ''):
     })
     .filter((item) => item.input || item.tool === 'confirm')
   if (steps.length === 0) return null
+  if (steps.some(item => item.tool === 'type_text')) steps = steps.filter(item => TYPING_STEPS.has(item.tool))
   const typesWritten = steps.some((item) => item.tool === 'type_text' && /\{\{\s*written\s*\}\}/i.test(item.input))
   const writes = steps.some((item) => item.tool === 'write')
   if (typesWritten && !writes) {

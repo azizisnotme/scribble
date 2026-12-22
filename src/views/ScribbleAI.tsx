@@ -107,6 +107,8 @@ const REFERS_BACK = /\b(it|that|this|those|these|the (?:answer|essay|text|list|r
 
 /** Ask the planner for real computer steps. Returns null when the request needs no action. */
 async function planActions(userText: string, lastReply: string, signal: AbortSignal): Promise<PlannedTask | null> {
+  const direct = fallbackPlan(userText)
+  if (direct?.steps?.some(step => step.tool === 'type_text')) return direct
   const request =
     lastReply && REFERS_BACK.test(userText)
       ? `${userText}\n\n(Scribble AI's previous answer, which "it" or "that" may mean. Type it with {{last_reply}}.)\n"""${lastReply.slice(0, 600)}"""`
@@ -122,7 +124,7 @@ async function planActions(userText: string, lastReply: string, signal: AbortSig
     if (plan) return plan
     messages.push({ role: 'assistant', content: raw }, { role: 'user', content: 'That was not valid JSON. Reply again with only the JSON object.' })
   }
-  return fallbackPlan(userText)
+  return direct
 }
 
 function quotaLabel(quota: AiQuota | null): string {
@@ -301,6 +303,7 @@ export function ScribbleAI({ onSendToLive }: ScribbleAIProps) {
       const created = createTask(userText, draft, lastReply)
       if (!created) return false
       reply.taskId = created.id
+      if (created.steps.some(item => item.tool === 'type_text')) reply.content = 'I’ll use the destination selected in Live.'
       if (!reply.content) reply.content = `On it: ${created.title}`
       startTask(created.id)
       return true
@@ -699,7 +702,7 @@ function ChatPanel({
   const blocked = !chatInput.trim() || !aiReady || sending
 
   return (
-    <Card className="flex min-h-[min(70vh,640px)] flex-col gap-3 border-border/60 p-5">
+    <Card className="flex min-h-[340px] h-[clamp(340px,100dvh-340px,960px)] flex-col gap-3 border-border/60 p-5">
       <div className="flex shrink-0 items-center justify-between gap-3">
         <h3 className="text-[14px] font-semibold text-foreground">
           Chat <span className="text-muted-foreground">({history.length})</span>
@@ -732,12 +735,18 @@ function ChatPanel({
 
       <div
         ref={transcriptRef}
-        className="min-h-[200px] flex-1 overflow-y-auto rounded-xl border border-border/60 bg-secondary/20 p-3"
+        className="min-h-0 flex-1 overflow-y-auto rounded-xl bg-secondary/25 p-4"
       >
         {history.length === 0 && !streaming ? (
-          <p className="px-1 py-2 text-[12.5px] text-muted-foreground">
-            Ask for help, brainstorm, or edit. You can also ask Scribble AI to do things, like “open my calendar” or “put this list into Live”.
-          </p>
+          <div className="mx-auto max-w-xl px-3 py-6">
+            <Sparkles className="mb-3 size-6 text-primary" />
+            <h3 className="font-display text-2xl">What are you working on?</h3>
+            <p className="mt-2 text-sm text-muted-foreground">Start with a prompt, then add your own text.</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {['Polish this draft', 'Outline an idea', 'Summarize my notes'].map(title =>
+                <Button size="sm" variant="outline" key={title} onClick={() => setChatInput(title + '\n\n')}>{title}</Button>)}
+            </div>
+          </div>
         ) : (
           <div className="flex flex-col gap-3">
             {history.map((t, i) => (
@@ -764,6 +773,7 @@ function ChatPanel({
               onSend()
             }
           }}
+          aria-label="Message Scribble AI"
           placeholder={`Message ${SCRIBBLE_AI_NAME}… (Ctrl+Enter)`}
           rows={3}
           disabled={sending}

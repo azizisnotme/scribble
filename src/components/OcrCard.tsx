@@ -462,7 +462,7 @@ export function OcrCard({ className, onSendToLive, advanced = true }: OcrCardPro
                   variant="ghost"
                   size="sm"
                   disabled={loading}
-                  onClick={clearResult}
+                  aria-label="Clear scan" onClick={clearResult}
                   className="h-8 gap-1.5 px-2 text-[12px] text-muted-foreground hover:text-destructive"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -475,12 +475,13 @@ export function OcrCard({ className, onSendToLive, advanced = true }: OcrCardPro
             ) : (
               <>
                 <textarea
+                  aria-label="Recognized text"
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   spellCheck={false}
                   className="mt-2 max-h-[280px] min-h-[120px] w-full resize-y rounded-xl border border-border/60 bg-background/60 p-3 font-mono text-[12px] leading-relaxed text-foreground/90 outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/40"
                 />
-                <p className="mt-1.5 text-[11px] text-muted-foreground">Edit any mistakes above before copying or sending.</p>
+                <p className="mt-1.5 text-[11px] text-muted-foreground">{text.trim() ? text.trim().split(/\s+/).length : 0} words · {Array.from(text).length} characters · Editable</p>
               </>
             )}
           </div>

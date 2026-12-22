@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AccentPicker, ControlsPanel } from '@/components/Preferences'
 import { Database, Download, Info, RotateCcw, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -85,7 +86,8 @@ export function Settings() {
 
   return (
     <div className="h-full min-h-0 overflow-auto px-6 pb-6">
-      <div className="mx-auto flex max-w-3xl flex-col gap-5 py-2">
+      <div className="mx-auto flex max-w-3xl flex-col gap-5 py-4">
+        <ControlsPanel />
         <Card className="overflow-hidden border-border/60">
           <div className="flex items-start gap-3 border-b border-border/55 px-6 py-5">
             <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
@@ -94,10 +96,7 @@ export function Settings() {
             <div>
               <h2 className="text-[15px] font-semibold tracking-tight text-foreground">About this build</h2>
               <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-                Native Tauri shell. Typing is driven by a Rust engine (enigo). Extract Text from Picture runs in
-                WebAssembly via Tesseract. <strong className="font-medium text-foreground/90">Scribble AI</strong> is
-                built into the app and runs entirely on your device — no cloud, no separate AI install. No Python
-                runtime is bundled.
+                Typing, document imports and image recognition run locally. The optional writing model downloads on first use.
               </p>
               {info && (
                 <p className="mt-3 font-mono text-[11px] text-muted-foreground">
@@ -113,12 +112,13 @@ export function Settings() {
             <h2 className="text-[15px] font-semibold text-foreground">Personalization</h2>
             <p className="mt-1 text-[13px] text-muted-foreground">Theme presets, stored locally.</p>
           </div>
-          <div className="grid gap-2 px-6 py-5 sm:grid-cols-2">
+          {!policy.lockTheme && <AccentPicker />}
+          <div className="grid gap-2 px-6 py-5 sm:grid-cols-2 lg:grid-cols-3">
             {THEMES.map((t) => (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => choose(t.id)}
+                disabled={Boolean(policy.lockTheme)} aria-pressed={theme === t.id} onClick={() => choose(t.id)}
                 className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-left transition-colors ${
                   theme === t.id ? 'border-primary bg-primary/10 shadow-[0_0_0_1px_hsl(var(--primary)/0.35)]' : 'border-border/60 hover:border-primary/40'
                 }`}
@@ -188,8 +188,7 @@ export function Settings() {
               <div className="min-w-0 flex-1">
                 <h2 className="text-[15px] font-semibold tracking-tight text-foreground">Updates</h2>
                 <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-                  Scribble checks GitHub when it opens. A newer release installs itself and restarts. There is no
-                  skip. The public repo is github.com/azizisnotme/scribble.
+                  Scribble checks GitHub for signed updates and waits for typing to finish before installation.
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <Button
@@ -205,7 +204,7 @@ export function Settings() {
                         .then((r) =>
                           setUpdateNote(
                             r === 'unavailable'
-                              ? 'No GitHub release is published yet, or GitHub could not be reached.'
+                              ? 'No signed update is available, or GitHub could not be reached. Check your connection and the release page.'
                               : r === 'no_update'
                                 ? 'This is already the newest Scribble release.'
                                 : 'Installing… Scribble will restart.',

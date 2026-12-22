@@ -10,9 +10,9 @@ interface HeaderProps {
 
 export function Header({ title, onNavigate }: HeaderProps) {
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between border-b border-border/30 px-6">
+    <header className="flex h-14 shrink-0 items-center justify-between border-b border-border/30 px-6">
       <div className="min-w-0">
-        <h1 className="font-display min-w-0 truncate text-[clamp(1.35rem,1.2vw+0.7rem,1.7rem)] leading-none tracking-tight text-foreground">
+        <h1 className="min-w-0 truncate text-[18px] font-semibold leading-none tracking-tight text-foreground">
           {title}
         </h1>
       </div>
@@ -20,11 +20,12 @@ export function Header({ title, onNavigate }: HeaderProps) {
       <Button
         type="button"
         size="sm"
-        className="h-9 gap-1.5 rounded-full px-4 text-[13px] font-semibold"
+        variant="outline"
+        className="h-8 gap-1.5 rounded-lg px-3 text-xs font-medium"
         onClick={() => onNavigate('scribbles')}
       >
         <PenLine className="h-4 w-4" strokeWidth={2.2} />
-        New scribble
+        My scribbles
       </Button>
     </header>
   )

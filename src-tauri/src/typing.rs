@@ -12,7 +12,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
-use tokio::time::{sleep, timeout};
+use tokio::time::sleep;
 
 use crate::win_typing::{self, TargetHandle};
 
@@ -21,6 +21,9 @@ pub struct TypingOptions {
     pub wpm: u32,
     pub start_delay_ms: u64,
     pub lock_focus: bool,
+    pub document: Option<crate::document::Target>,
+    pub background: Option<crate::background::Field>,
+    pub target_pid: Option<u32>,
     pub target_window_hwnd: Option<TargetHandle>,
     pub target_window_title: Option<String>,
     pub auto_repair: bool,
@@ -151,19 +154,10 @@ impl TypingEngine {
             return Err(anyhow!("nothing to type"));
         }
 
-        let previous = {
-            let mut inner = self.inner.lock().await;
-            inner.cancel.store(true, Ordering::Relaxed);
-            inner.pause.store(false, Ordering::Relaxed);
-            inner.task.take()
-        };
-        if let Some(previous) = previous {
-            if timeout(Duration::from_secs(1), previous).await.is_err() {
-                return Err(anyhow!("previous typing session did not stop in time"));
-            }
-        }
-
         let mut inner = self.inner.lock().await;
+        if inner.task.as_ref().is_some_and(|t| !t.is_finished()) {
+            return Err(anyhow!("A typing session is already running."));
+        }
         let cancel = Arc::new(AtomicBool::new(false));
         let pause = Arc::new(AtomicBool::new(false));
         let typed = Arc::new(AtomicU64::new(0));
@@ -250,7 +244,7 @@ fn word_stats(chars: &[char], words: &[(usize, usize)], pos: usize) -> (u64, u64
     let completed = words.partition_point(|&(_, end)| end <= pos);
     let current = words
         .get(completed)
-        .map(|&(start, end)| chars[start..end].iter().collect())
+        .map(|&(start, end)| chars[start..end.min(start + 128)].iter().collect())
         .unwrap_or_default();
     (completed as u64, words.len() as u64, current)
 }
@@ -276,26 +270,41 @@ async fn wait_while_paused(pause: &AtomicBool, cancel: &AtomicBool) -> Result<()
 
 async fn sleep_interruptible(ms: u64, cancel: &AtomicBool) -> bool {
     let step = 25u64;
-    let mut left = ms;
-    while left > 0 {
+    let start = Instant::now();
+    let duration = Duration::from_millis(ms);
+    while let Some(left) = duration.checked_sub(start.elapsed()) {
         if cancel.load(Ordering::Relaxed) {
             return false;
         }
-        let chunk = left.min(step);
-        sleep(Duration::from_millis(chunk)).await;
-        left -= chunk;
+        sleep(left.min(Duration::from_millis(step))).await;
     }
     !cancel.load(Ordering::Relaxed)
 }
 
-fn check_target(target: TargetHandle) -> Result<()> {
+#[derive(Clone, Copy)]
+struct FocusTarget<'a> {
+    hwnd: TargetHandle,
+    browser_title: Option<&'a str>,
+}
+
+fn check_target(pin: FocusTarget<'_>) -> Result<()> {
+    let target = pin.hwnd;
+    if let Some(title) = pin.browser_title {
+        if title.is_empty() || win_typing::browser_title(target).as_deref() != Some(title) {
+            return Err(anyhow!(
+                "The browser tab changed. Select the tab again in Live."
+            ));
+        }
+    }
     if target != 0 && !win_typing::is_target_foreground(target) {
-        return Err(anyhow!("Typing stopped because the target window lost focus."));
+        return Err(anyhow!(
+            "Typing stopped because the target window lost focus."
+        ));
     }
     Ok(())
 }
 
-fn type_char(enigo: &mut Enigo, target: TargetHandle, ch: char) -> Result<()> {
+fn type_char(enigo: &mut Enigo, target: FocusTarget<'_>, ch: char) -> Result<()> {
     check_target(target)?;
     if ch == '\n' {
         enigo
@@ -312,7 +321,7 @@ fn type_char(enigo: &mut Enigo, target: TargetHandle, ch: char) -> Result<()> {
     }
 }
 
-fn type_backspace(enigo: &mut Enigo, target: TargetHandle) -> Result<()> {
+fn type_backspace(enigo: &mut Enigo, target: FocusTarget<'_>) -> Result<()> {
     check_target(target)?;
     enigo
         .key(enigo::Key::Backspace, enigo::Direction::Click)
@@ -376,7 +385,7 @@ fn mistake_char(intended: char, rng: &mut impl Rng) -> char {
 
 async fn type_mistake_then_correct(
     enigo: &mut Enigo,
-    target: TargetHandle,
+    target: FocusTarget<'_>,
     intended: char,
     delay_ms: u64,
     cancel: &AtomicBool,
@@ -419,7 +428,7 @@ async fn run_countdown(app: &AppHandle, total_ms: u64, cancel: &AtomicBool) -> b
         return true;
     }
     let started = Instant::now();
-    let mut last_emit = total_ms.saturating_add(1);
+    let mut last_emit = u64::MAX;
     while started.elapsed().as_millis() < total_ms as u128 {
         if cancel.load(Ordering::Relaxed) {
             return false;
@@ -452,15 +461,25 @@ async fn run_typing(
 ) -> Result<bool> {
     let chars: Vec<char> = text.chars().collect();
     let total = chars.len() as u64;
-    let delay_ms = ((60_000.0 / (opts.wpm as f64 * 5.0)).max(1.0)) as u64;
+    let interval = Duration::from_secs_f64(12.0 / f64::from(opts.wpm.max(1)));
+    let delay_ms = interval.as_millis() as u64;
 
+    let mut document = match opts.document {
+        Some(target) => Some(crate::document::Writer::open(target).await?),
+        None => None,
+    };
+    let direct = document.is_some() || opts.background.is_some();
+    let mut background = opts
+        .background
+        .map(crate::background::Writer::new)
+        .transpose()?;
     let scribble = scribble_hwnd(&app);
 
     if !run_countdown(&app, opts.start_delay_ms, &cancel).await {
         return Ok(false);
     }
 
-    let target = if opts.lock_focus {
+    let target = if !direct && opts.lock_focus {
         let title_ref = opts.target_window_title.as_deref();
         win_typing::resolve_target(scribble, opts.target_window_hwnd, title_ref)
             .map_err(|e| anyhow!(e))?
@@ -468,12 +487,42 @@ async fn run_typing(
         0isize
     };
 
+    let browser = if target != 0 {
+        win_typing::browser_title(target)
+    } else {
+        None
+    };
+    let pin = FocusTarget {
+        hwnd: target,
+        browser_title: browser.as_deref(),
+    };
     if opts.lock_focus && target != 0 {
+        if let (Some(current), Some(selected), Some(_)) =
+            (&browser, &opts.target_window_title, opts.target_window_hwnd)
+        {
+            if current != selected {
+                return Err(anyhow!(
+                    "The selected browser tab changed. Choose it again in Live."
+                ));
+            }
+        }
+        if opts
+            .target_pid
+            .is_some_and(|pid| pid != win_typing::window_pid(target))
+        {
+            return Err(anyhow!(
+                "This window has changed. Refresh and select it again."
+            ));
+        }
         win_typing::refocus_target(target);
         sleep(Duration::from_millis(120)).await;
     }
 
-    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| anyhow!("enigo init: {e}"))?;
+    let mut keyboard = if !direct {
+        Some(Enigo::new(&Settings::default()).map_err(|e| anyhow!("enigo init: {e}"))?)
+    } else {
+        None
+    };
     let mut rng = StdRng::from_entropy();
     let mut pos: usize = 0;
     let mut last_repair = Instant::now();
@@ -498,18 +547,32 @@ async fn run_typing(
 
     emit_progress(&app, 0, 0, false);
 
+    let mut next = Instant::now();
+    let mut last_progress = next;
     while pos < chars.len() {
         if cancel.load(Ordering::Relaxed) {
             return Ok(false);
         }
-        wait_while_paused(&pause, &cancel).await?;
+        if pause.load(Ordering::Relaxed) {
+            wait_while_paused(&pause, &cancel).await?;
+            next = Instant::now();
+        }
         if cancel.load(Ordering::Relaxed) {
             return Ok(false);
         }
 
-        check_target(target)?;
+        check_target(pin)?;
+        if opts
+            .target_pid
+            .is_some_and(|pid| pid != win_typing::window_pid(target))
+        {
+            return Err(anyhow!(
+                "The selected app closed. Choose another destination."
+            ));
+        }
 
-        if opts.auto_repair
+        if !direct
+            && opts.auto_repair
             && !opts.mistakes_enabled
             && pos > 0
             && typing_started.elapsed() >= Duration::from_millis(500)
@@ -518,7 +581,12 @@ async fn run_typing(
             if let Some(actual) = win_typing::read_focused_text() {
                 let expected: String = chars.iter().take(pos).collect();
                 if let Some(typed_len) = detect_user_deletion(&actual, &expected) {
-                    if typed_len + 2 < pos {
+                    // A delayed accessibility read can look like a deletion. Confirm before rewinding.
+                    if !sleep_interruptible(45, &cancel).await {
+                        return Ok(false);
+                    }
+                    check_target(pin)?;
+                    if win_typing::read_focused_text().as_ref() == Some(&actual) {
                         // The missing suffix is already gone. Keep the matching prefix intact.
                         pos = typed_len;
                         typed.store(pos as u64, Ordering::Relaxed);
@@ -544,24 +612,39 @@ async fn run_typing(
             }
         }
 
-        if opts.mistakes_enabled
-            && ch.is_alphabetic()
-            && rng.gen::<f32>() < opts.mistake_chance.clamp(0.0, 1.0)
-        {
-            type_mistake_then_correct(&mut enigo, target, ch, delay_ms, &cancel, &mut rng).await?;
-        } else {
-            type_char(&mut enigo, target, ch)?;
+        if pause.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
+            continue;
         }
-        if cancel.load(Ordering::Relaxed) {
-            return Ok(false);
+        let mut count = 1;
+        if let Some(writer) = &mut document {
+            count = writer.batch_size(opts.wpm).min(chars.len() - pos);
+            let chunk: String = chars[pos..pos + count].iter().collect();
+            writer.insert(&chunk).await?;
+        } else if let Some(writer) = &mut background {
+            writer.insert(ch)?;
+        } else if let Some(enigo) = &mut keyboard {
+            if opts.mistakes_enabled
+                && ch.is_alphabetic()
+                && rng.gen::<f32>() < opts.mistake_chance.clamp(0.0, 1.0)
+            {
+                type_mistake_then_correct(enigo, pin, ch, delay_ms, &cancel, &mut rng).await?;
+                if cancel.load(Ordering::Relaxed) {
+                    return Ok(false);
+                }
+            } else {
+                type_char(enigo, pin, ch)?;
+            }
         }
-
-        pos += 1;
+        pos += count;
         typed.store(pos as u64, Ordering::Relaxed);
         let finished_word = !ch.is_whitespace()
             && (pos == chars.len() || chars.get(pos).is_some_and(|next| next.is_whitespace()));
 
-        if pos == chars.len() || finished_word {
+        if pos == chars.len()
+            || finished_word
+            || last_progress.elapsed() >= Duration::from_millis(125)
+        {
+            last_progress = Instant::now();
             emit_progress(
                 &app,
                 pos,
@@ -570,12 +653,20 @@ async fn run_typing(
             );
         }
 
-        if !sleep_interruptible(delay_ms, &cancel).await {
+        if pos == chars.len() {
+            break;
+        }
+        // Offset scheduler jitter without bursting after a pause or slow editor.
+        next += interval * count as u32;
+        let now = Instant::now();
+        if next <= now {
+            next = now + interval;
+        }
+        if !sleep_interruptible((next - now).as_millis() as u64, &cancel).await {
             return Ok(false);
         }
     }
 
-    emit_progress(&app, chars.len(), repairs.load(Ordering::Relaxed), false);
     typed.store(total, Ordering::Relaxed);
 
     Ok(true)
@@ -589,24 +680,73 @@ mod tests {
     #[test]
     #[ignore = "Requires the dedicated textbox in scripts/test-windows-typing.ps1"]
     fn windows_textbox_smoke() {
-        let hwnd: TargetHandle = std::env::var("SCRIBBLE_TEST_HWND").unwrap().parse().unwrap();
+        let hwnd: TargetHandle = std::env::var("SCRIBBLE_TEST_HWND")
+            .unwrap()
+            .parse()
+            .unwrap();
         assert_ne!(hwnd, 0);
         let title = format!("Scribble typing test {hwnd}");
         assert_eq!(win_typing::find_window_by_title(&title, None), Some(hwnd));
         let mut enigo = Enigo::new(&Settings::default()).unwrap();
         win_typing::refocus_target(hwnd);
         std::thread::sleep(Duration::from_millis(120));
-        assert!(type_char(&mut enigo, -1, 'X').is_err());
+        assert!(type_char(
+            &mut enigo,
+            FocusTarget {
+                hwnd: -1,
+                browser_title: None
+            },
+            'X'
+        )
+        .is_err());
+        let focused: isize = std::env::var("SCRIBBLE_TEST_FIELD")
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(crate::background::discover(hwnd).unwrap().field, focused);
         for ch in "Scribble 42!\nCaf\u{e9} \u{1f980}x".chars() {
-            type_char(&mut enigo, hwnd, ch).unwrap();
+            type_char(
+                &mut enigo,
+                FocusTarget {
+                    hwnd,
+                    browser_title: None,
+                },
+                ch,
+            )
+            .unwrap();
             std::thread::sleep(Duration::from_millis(25));
         }
-        type_backspace(&mut enigo, hwnd).unwrap();
+        type_backspace(
+            &mut enigo,
+            FocusTarget {
+                hwnd,
+                browser_title: None,
+            },
+        )
+        .unwrap();
+
+        let other = std::env::var("SCRIBBLE_TEST_OTHER")
+            .unwrap()
+            .parse()
+            .unwrap();
+        let field = crate::background::discover(other).expect("compatible editor");
+        let mut invalid = field.clone();
+        invalid.pid = 0;
+        assert!(crate::background::Writer::new(invalid).is_err());
+        let mut writer = crate::background::Writer::new(field.clone()).unwrap();
+        let mut stale = crate::background::Writer::new(field).unwrap();
+        for ch in "Background\n\u{1f980}\tOK".chars() {
+            writer.insert(ch).unwrap();
+            assert!(win_typing::is_target_foreground(hwnd));
+        }
+        assert!(stale.insert('X').is_err());
     }
 
     #[test]
     fn detects_only_strict_prefix_deletions() {
         assert_eq!(detect_user_deletion("hello", "hello world"), Some(5));
+        assert_eq!(detect_user_deletion("tes", "test"), Some(3));
+        assert_eq!(detect_user_deletion("te", "test"), Some(2));
         assert_eq!(detect_user_deletion("hello world", "hello world"), None);
         assert_eq!(detect_user_deletion("hullo", "hello world"), None);
         assert_eq!(detect_user_deletion("", "hello"), None);

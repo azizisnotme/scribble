@@ -69,6 +69,16 @@ export function createAuthStorage(options: AuthStorageOptions = {}): AuthStorage
     },
 
     setItem(key: string, value: string) {
+      // Supabase includes the upstream OAuth grant in the initial session.
+      // Keep only the Scribble session in the persistent storage adapters.
+      if (value.includes('"provider_token"') || value.includes('"provider_refresh_token"')) {
+        try {
+          const session = JSON.parse(value)
+          delete session.provider_token
+          delete session.provider_refresh_token
+          value = JSON.stringify(session)
+        } catch { /* PKCE verifiers are plain strings. */ }
+      }
       memory.set(key, value)
       writeLocal(localStore, key, value)
       return options.persist?.(key, value).catch((error) => {

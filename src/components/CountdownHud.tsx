@@ -12,11 +12,13 @@ export function CountdownHud() {
   const [paused, setPaused] = useState(false)
 
   useEffect(() => {
-    const apply = () => initUiTheme()
+    const apply = (e?: StorageEvent) => {
+      if (!e || e.key === 'scribble_ui_theme' || e.key === 'scribble_accent') initUiTheme()
+    }
     apply()
     window.addEventListener('storage', apply)
     let stopTheme = () => {}
-    void listen('ui://theme', apply).then((stop) => {
+    void listen('ui://theme', () => apply()).then((stop) => {
       stopTheme = stop
     })
     return () => {
@@ -27,27 +29,30 @@ export function CountdownHud() {
 
   useEffect(() => {
     const stops: Array<() => void> = []
+    let disposed = false
+    const keep = (stop: () => void) => { if (disposed) stop(); else stops.push(stop) }
     void listen<TypingCountdown>('typing://countdown', (event) => {
       const remaining = event.payload.remainingMs ?? (event.payload as { remaining_ms?: number }).remaining_ms ?? 0
       setSeconds(remaining > 0 ? Math.ceil(remaining / 1000) : null)
-    }).then((stop) => stops.push(stop))
+    }).then(keep)
     void listen('typing://progress', (event) => {
       const progress = readTypingProgress(event.payload)
       setSeconds(null)
       setDoneWords(progress.wordIndex)
       setGoalWords(progress.wordTotal)
       setPaused(progress.paused)
-    }).then((stop) => stops.push(stop))
+    }).then(keep)
     void listen<boolean>('typing://pause', (event) => {
       setPaused(Boolean(event.payload))
-    }).then((stop) => stops.push(stop))
+    }).then(keep)
     void listen<TypingDone>('typing://done', () => {
       setSeconds(null)
       setDoneWords(0)
       setGoalWords(0)
       setPaused(false)
-    }).then((stop) => stops.push(stop))
+    }).then(keep)
     return () => {
+      disposed = true
       for (const stop of stops) stop()
     }
   }, [])
@@ -55,12 +60,12 @@ export function CountdownHud() {
   const progress = goalWords > 0 ? Math.round((doneWords / goalWords) * 100) : 0
   const counting = seconds != null
   if (!counting && goalWords === 0) return null
-  const label = counting ? 'Get ready' : paused ? 'Paused' : 'Typing'
+  const label = paused ? 'Paused' : counting ? 'Get ready' : 'Scribble · ' + progress + '%'
   const value = counting ? `${seconds}s` : `${doneWords}/${goalWords} words`
 
   return (
     <div className="flex h-screen w-screen items-center bg-transparent p-5">
-      <div className="flex w-full flex-col gap-3 rounded-[22px] bg-card/80 px-3.5 py-3 text-card-foreground shadow-[0_16px_40px_-20px_hsl(var(--primary)/0.55)] ring-1 ring-primary/20 backdrop-blur-2xl">
+      <div className="flex w-full flex-col gap-3 rounded-[22px] bg-card/95 px-3.5 py-3 text-card-foreground shadow-[0_16px_40px_-20px_hsl(var(--primary)/0.55)] ring-1 ring-primary/20 backdrop-blur-2xl">
         <div className="flex items-center gap-3">
           <span className="h-10 w-1 shrink-0 rounded-full bg-primary" />
           <div className="min-w-0 flex-1">

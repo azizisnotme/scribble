@@ -12,12 +12,30 @@ $box = New-Object System.Windows.Forms.TextBox
 $box.Multiline = $true
 $box.Dock = 'Fill'
 $form.Controls.Add($box)
+$spare = New-Object System.Windows.Forms.TextBox
+$spare.Multiline = $true
+$spare.Dock = 'Bottom'
+$spare.Text = 'Untouched'
+$form.Controls.Add($spare)
+$oldField = $env:SCRIBBLE_TEST_FIELD
+$other = New-Object System.Windows.Forms.Form
+$editor = New-Object System.Windows.Forms.TextBox
+$editor.Multiline = $true
+$editor.Dock = 'Fill'
+$editor.Text = '[]'
+$other.Controls.Add($editor)
+$oldOther = $env:SCRIBBLE_TEST_OTHER
 $previous = $env:SCRIBBLE_TEST_HWND
 try {
     $env:SCRIBBLE_TEST_HWND = $form.Handle.ToInt64().ToString()
     $form.Text = "Scribble typing test $env:SCRIBBLE_TEST_HWND"
+    $env:SCRIBBLE_TEST_OTHER = $other.Handle.ToInt64().ToString()
+    $other.Text = "Scribble background test $env:SCRIBBLE_TEST_OTHER"
+    $other.Show()
+    $editor.Select(1, 0)
     $form.Show()
     $form.Activate()
+    $env:SCRIBBLE_TEST_FIELD = $box.Handle.ToInt64().ToString()
     [void]$box.Focus()
     [System.Windows.Forms.Application]::DoEvents()
     $log = New-TemporaryFile
@@ -34,8 +52,16 @@ try {
         Get-Content $log.FullName,$outlog.FullName
         throw "Typing test failed. Exit $($worker.ExitCode), received $($box.Text.Length) of $($expected.Length) UTF-16 units."
     }
+    if ($spare.Text -cne 'Untouched') { throw 'An unrelated field changed.' }
+    if ($editor.Text -cne "[Background`r`n$([char]::ConvertFromUtf32(0x1f980))`tOK]") {
+        throw 'Background insertion mismatch.'
+    }
+    Write-Output 'PASS: background cursor insertion, focus retention and stale cursor rejection.'
     Write-Output 'PASS: target check, multiline Unicode input and backspace.'
 } finally {
+    $env:SCRIBBLE_TEST_FIELD = $oldField
+    $other.Dispose()
+    $env:SCRIBBLE_TEST_OTHER = $oldOther
     $form.Dispose()
     if ($outlog) { Remove-Item -LiteralPath $outlog.FullName }
     if ($log) { Remove-Item -LiteralPath $log.FullName }

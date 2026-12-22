@@ -1,6 +1,6 @@
 [package]
 name = "scribble-desktop"
-version = "0.2.10"
+version = "0.5.0"
 description = "Scribble — desktop typing assistant (Tauri shell, Rust typing engine)"
 authors = ["you"]
 edition = "2021"

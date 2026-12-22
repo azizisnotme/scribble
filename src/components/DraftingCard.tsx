@@ -11,11 +11,11 @@ Use this space to draft text before sending it to the Live view.
 The native typing engine (Rust + enigo) will inject keystrokes
 into whatever window has focus, so you can:
 
-• Draft an email here, switch to your mail client, press F9.
+• Draft an email here and send it to Live.
 • Compose a paragraph and let it type into Google Docs.
 • Practise material at a chosen WPM before a transcription test.
 
-Press F9 in Live to start, F10 anywhere to cancel.`
+Choose a destination in Live. You can change shortcuts in Settings.`
 
 const DRAFT_KEY = 'scribble_dashboard_draft_v1'
 

@@ -6,6 +6,8 @@ use serde::Serialize;
 pub struct WindowInfo {
     pub title: String,
     pub hwnd: isize,
+    pub pid: u32,
+    pub background: Option<crate::background::Field>,
 }
 
 #[cfg(windows)]
@@ -28,7 +30,7 @@ mod imp {
         raw.map(|p| p as isize)
     }
 
-    fn class_name(hwnd: HWND) -> String {
+    pub(crate) fn class_name(hwnd: HWND) -> String {
         unsafe {
             let mut buf = [0u16; 256];
             let read = GetClassNameW(hwnd, &mut buf) as usize;
@@ -94,7 +96,7 @@ mod imp {
         }
     }
 
-    fn is_listable(hwnd: HWND, scribble_hwnd: Option<TargetHandle>) -> bool {
+    pub(crate) fn is_listable(hwnd: HWND, scribble_hwnd: Option<TargetHandle>) -> bool {
         unsafe {
             if hwnd.0.is_null() || !IsWindowVisible(hwnd).as_bool() {
                 return false;
@@ -109,6 +111,22 @@ mod imp {
         }
     }
 
+    pub fn browser_title(handle: isize) -> Option<String> {
+        let hwnd = HWND(handle as _);
+        let class = class_name(hwnd);
+        if class.starts_with("Chrome_WidgetWin") || class == "MozillaWindowClass" {
+            Some(window_title(hwnd))
+        } else {
+            None
+        }
+    }
+
+    pub fn window_pid(handle: isize) -> u32 {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(HWND(handle as _), Some(&mut pid)); }
+        pid
+    }
+
     pub fn list_windows(scribble_hwnd: Option<TargetHandle>) -> Vec<WindowInfo> {
         struct Ctx {
             scribble: Option<TargetHandle>,
@@ -119,6 +137,8 @@ mod imp {
             let ctx = &mut *(lparam.0 as *mut Ctx);
             if is_listable(hwnd, ctx.scribble) {
                 ctx.out.push(WindowInfo {
+                    pid: window_pid(hwnd.0 as isize),
+                    background: None,
                     title: window_title(hwnd),
                     hwnd: hwnd.0 as isize,
                 });
@@ -230,6 +250,8 @@ mod imp {
                 return None;
             }
             Some(WindowInfo {
+                background: None,
+                pid: window_pid(fg.0 as isize),
                 title,
                 hwnd: fg.0 as isize,
             })
@@ -335,6 +357,10 @@ mod imp {
     pub fn scribble_hwnd(_raw: Option<*mut std::ffi::c_void>) -> Option<TargetHandle> {
         None
     }
+
+    pub fn browser_title(_: isize) -> Option<String> { None }
+
+    pub fn window_pid(_: isize) -> u32 { 0 }
 
     pub fn list_windows(_scribble_hwnd: Option<TargetHandle>) -> Vec<WindowInfo> {
         Vec::new()

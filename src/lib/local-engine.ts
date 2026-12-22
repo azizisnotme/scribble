@@ -130,7 +130,7 @@ export function recordAnalyticsTyped(textOrChars: string | number, source = 'typ
     chars = Math.max(0, Math.floor(textOrChars))
   } else {
     const text = textOrChars || ''
-    chars = text.length
+    chars = Array.from(text).length
     words = countWords(text)
   }
   if (chars <= 0) return readAnalyticsSummary()

@@ -1,0 +1,6 @@
+{
+  "identifier": "player",
+  "description": "Receive typing progress and theme changes in the floating player",
+  "windows": ["countdown"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

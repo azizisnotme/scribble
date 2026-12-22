@@ -29,7 +29,7 @@ export interface AuthContextValue {
   isAdmin: boolean
   gate: AppGate
   error: string | null
-  signInWithGoogle: () => Promise<void>
+  signInWithGoogle: (docs?: boolean) => Promise<void>
   signOut: () => Promise<void>
   refreshAccount: () => Promise<void>
   clearError: () => void

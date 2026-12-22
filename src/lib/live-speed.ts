@@ -62,7 +62,7 @@ export function clampWpm(n: number): number {
 
 export function loadSavedWpm(): number {
   try {
-    const n = Number(localStorage.getItem(KEY_LIVE_WPM))
+    const n = Number(localStorage.getItem(KEY_LIVE_WPM) ?? 220)
     return clampWpm(n)
   } catch {
     return 220
@@ -71,7 +71,7 @@ export function loadSavedWpm(): number {
 
 export function loadSavedDelayMs(): number {
   try {
-    const n = Number(localStorage.getItem(KEY_LIVE_DELAY_MS))
+    const n = Number(localStorage.getItem(KEY_LIVE_DELAY_MS) ?? 2000)
     if (!Number.isFinite(n) || n < 0) return 2000
     return Math.min(30_000, Math.round(n))
   } catch {
@@ -79,10 +79,10 @@ export function loadSavedDelayMs(): number {
   }
 }
 
-export function estimatedMinutes(chars: number, wpm: number): string {
+export function estimatedMinutes(chars: number, wpm: number, delay = 0): string {
   if (chars <= 0 || wpm <= 0) return '—'
   const words = chars / 5
-  const mins = words / wpm
+  const mins = words / wpm + delay / 60000
   if (mins < 1) return `${Math.max(1, Math.round(mins * 60))}s`
   if (mins < 60) return `${mins.toFixed(1)} min`
   return `${(mins / 60).toFixed(1)} hr`

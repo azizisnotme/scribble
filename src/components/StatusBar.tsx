@@ -13,7 +13,7 @@ export function StatusBar({ message = 'idle', progress = 0, onOpenLive }: Status
   const session = useTypingSession()
   const wordGoal = session.wordTotal
   const wordDone = wordGoal > 0 ? session.wordIndex : 0
-  const sessionProgress = wordGoal > 0 ? wordDone / wordGoal : progress
+  const sessionProgress = session.running && wordGoal > 0 ? wordDone / wordGoal : progress
   const pct = Math.min(100, Math.max(0, Math.round(sessionProgress * 100)))
   const visibleMessage = session.running || session.error ? session.message : message
 

@@ -3,6 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { createAuthStorage } from '@/lib/auth-storage'
 
 describe('desktop auth storage', () => {
+  it('discards the upstream Google grant before persisting the app session', async () => {
+    const persist = vi.fn(async () => {})
+    const store = createAuthStorage({ persist })
+    await store.setItem('session', JSON.stringify({ access_token: 'app', provider_token: 'docs', provider_refresh_token: 'other' }))
+    expect(persist).toHaveBeenCalledWith('session', '{"access_token":"app"}')
+    expect(await store.getItem('session')).toBe('{"access_token":"app"}')
+  })
+
   it('keeps PKCE verifiers readable after a local-only write', async () => {
     const memory = new Map<string, string>()
     const localStore = new Map<string, string>()

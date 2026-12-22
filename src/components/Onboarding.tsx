@@ -15,7 +15,7 @@ const STEPS = [
   {
     Icon: Keyboard,
     title: 'Type into any app',
-    body: 'Put text in Live, select a target window, then press F9. F10 stops and F11 pauses from anywhere.',
+    body: 'Put text in Live, select a target window, then press Start. Customize global keys and the mini-player in Settings.',
   },
   {
     Icon: Image,

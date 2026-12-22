@@ -6,6 +6,8 @@ import type { Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { AuthContext, parseAuthCallback, type AccountProfile, type AppGate, type AuthContextValue } from '@/contexts/auth'
+import { selectDestination, stopTypingSession, typingSessionSnapshot } from '@/lib/typing-session'
+import { setDocsGrant, syncDocsOwner } from '@/lib/google-docs'
 import { registerDevice, checkAppLock } from '@/lib/ban'
 import { LIVE_EVENT, subscribeLiveEvents } from '@/lib/live-events'
 import { inTauri } from '@/lib/ipc'
@@ -15,6 +17,7 @@ const OPEN_GATE: AppGate = { maintenanceOn: false, maintenanceMessage: '', signu
 const AUTH_DEEP_LINK = 'scribble://auth/callback'
 const handledCodes = new Set<string>()
 let signInStartedAt = 0
+let docsOwner: string | undefined
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -141,6 +144,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         )
         if (exchangeError) throw exchangeError
         await loadAccount(data.session)
+        if (docsOwner) {
+          if (data.session?.user.id !== docsOwner || !data.session.provider_token) {
+            setError('To connect Docs, use the same Google account as Scribble and allow document access.')
+          } else {
+            setDocsGrant(docsOwner, data.session.provider_token)
+          }
+          docsOwner = undefined
+        }
         setWaitingForBrowser(false)
       } catch (callbackError) {
         handledCodes.delete(code)
@@ -161,8 +172,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return
 
     let alive = true
+    let account: string | undefined
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!alive) return
+      if (account && account !== nextSession?.user.id) {
+        selectDestination({ mode: 'standard', hwnd: 0 })
+        if (typingSessionSnapshot().running) void stopTypingSession().catch(() => {})
+      }
+      account = nextSession?.user.id
+      syncDocsOwner(account)
       setSession(nextSession)
       if (!nextSession) {
         setProfile(null)
@@ -256,7 +274,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [handleCallback])
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (docs = false) => {
     if (!supabase) {
       setError('Supabase is not configured yet.')
       return
@@ -268,6 +286,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     setActionLoading(true)
     setError(null)
+    docsOwner = docs ? session?.user.id : undefined
+    if (docs) setDocsGrant('')
     signInStartedAt = Date.now()
     try {
       const redirectTo = await invoke<string>('auth_callback_url').catch(() => AUTH_DEEP_LINK)
@@ -276,7 +296,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         options: {
           redirectTo,
           skipBrowserRedirect: true,
-          queryParams: { prompt: 'select_account' },
+          ...(docs ? { scopes: 'https://www.googleapis.com/auth/documents' } : {}),
+          queryParams: docs ? { prompt: 'consent', login_hint: session?.user.email ?? '' } : { prompt: 'select_account' },
         },
       })
       if (signInError) throw signInError
@@ -289,7 +310,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setActionLoading(false)
     }
-  }, [])
+  }, [session])
 
   const signOut = useCallback(async () => {
     if (!supabase) return

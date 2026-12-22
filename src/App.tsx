@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 
+import { Notifications } from '@/components/Preferences'
 import { scheduleStartupUpdateProbe, UPDATE_EVENT } from '@/lib/auto-update'
 import { inTauri } from '@/lib/ipc'
 import { Sidebar, type NavId, NAV } from '@/components/Sidebar'
@@ -56,7 +57,7 @@ function App() {
   const [lockChecked, setLockChecked] = useState(() => cachedBan()?.banned === true)
   const [updateLabel, setUpdateLabel] = useState<string | null>(null)
   const policy = useAppPolicy()
-  const [appVersion, setAppVersion] = useState('0.2.8')
+  const [appVersion, setAppVersion] = useState('0.4.0')
   const maintenanceOn = policy.maintenanceOn || gate.maintenanceOn
   const maintenanceMessage = policy.maintenanceMessage || gate.maintenanceMessage
   const updateRequired = !isAdmin && versionIsOlder(appVersion, policy.minVersion)
@@ -77,7 +78,7 @@ function App() {
   useEffect(() => {
     setStatusMsg(
       view === 'live'
-        ? 'Live — paste text, focus target window, F9 to type (F10 stop, F11 pause)'
+        ? 'Live typing'
         : view === 'ocr'
           ? 'Extract Text from Picture — drop an image to pull out its text (runs locally on your PC)'
           : view === 'scribble-ai'
@@ -174,7 +175,7 @@ function App() {
       ].filter((id): id is NavId => id !== null)
 
   if (!lockChecked || authLoading) {
-    return <div className="app-atmosphere h-dvh" />
+    return <div role="status" className="app-atmosphere grid h-dvh place-content-center text-center"><p className="font-display text-3xl">Scribble</p><p className="mt-3 text-sm text-muted-foreground">Opening your workspace…</p></div>
   }
 
   if (appLock.banned) {
@@ -193,10 +194,10 @@ function App() {
     return (
       <div className="app-atmosphere flex h-dvh items-center justify-center p-8">
         <div className="max-w-md text-center">
-          <p className="eyebrow">Account</p>
+          <p className="eyebrow">Scribble · Workspace</p>
           <h1 className="font-display mt-3 text-[36px] leading-none text-foreground">Sign in to use Scribble</h1>
           <p className="mt-4 text-[14px] leading-relaxed text-muted-foreground">
-            Scribble stays closed until a Google account that is allowed to use it signs in.
+            Use your approved Google account to open your drafts, tools and settings.
           </p>
           {authError && <p className="mt-3 text-[13px] text-destructive">{authError}</p>}
           <button
@@ -241,6 +242,7 @@ function App() {
 
   return (
     <>
+      <Notifications />
       <TypingHost />
       {showOnboarding && policy.onboardingOn && <Onboarding onClose={() => setShowOnboarding(false)} onNavigate={navigate} />}
     <div className="app-atmosphere flex h-dvh min-h-0 w-screen overflow-hidden">
@@ -254,7 +256,7 @@ function App() {
               Maintenance is on. Other people see a locked screen until you turn it off in Admin.
             </p>
           )}
-          <div className="min-h-0 flex-1 overflow-hidden">
+          <div key={activeView} className="page-enter min-h-0 flex-1 overflow-hidden">
             {maintenanceOn && !isAdmin ? (
               <div className="flex h-full items-center justify-center p-8">
                 <div className="max-w-md text-center">
@@ -284,7 +286,7 @@ function App() {
             )}
             {!(maintenanceOn && !isAdmin) && !hiddenNav.includes(activeView) && activeView === 'scribbles' && <Scribbles onSendToLive={sendToLive} />}
             {!(maintenanceOn && !isAdmin) && !hiddenNav.includes(activeView) && activeView === 'templates' && <Templates onSendToLive={sendToLive} />}
-            <Suspense fallback={null}>
+            <Suspense fallback={<p role="status" className="p-6 text-sm text-muted-foreground">Opening {title}…</p>}>
             {!(maintenanceOn && !isAdmin) && !hiddenNav.includes(activeView) && activeView === 'ocr' && <OcrScanner onSendToLive={sendToLive} />}
             {!(maintenanceOn && !isAdmin) && !hiddenNav.includes(activeView) && activeView === 'analytics' && <Analytics />}
             {!(maintenanceOn && !isAdmin) && !hiddenNav.includes(activeView) && activeView === 'scribble-ai' && <ScribbleAI onSendToLive={sendToLive} />}

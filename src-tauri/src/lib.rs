@@ -4,7 +4,7 @@
 //!   1. Expose a small typing engine to the frontend (`type_text`,
 //!      `cancel_typing`, `typing_status`). The engine is a single
 //!      background task; calling `type_text` while one is running
-//!      replaces it.
+//!      returns a busy error.
 //!   2. Register global F9 / F10 hotkeys so the user can start /
 //!      cancel typing from any focused window without alt-tabbing
 //!      back to Scribble. Events are emitted to the frontend as
@@ -22,6 +22,9 @@ mod desktop_actions;
 mod desktop_shell;
 mod bundled_ai;
 mod typing;
+mod background;
+mod document;
+mod word;
 mod win_typing;
 
 use std::sync::Arc;
@@ -44,6 +47,7 @@ const MAX_TYPING_CHARS: usize = 100_000;
 #[derive(Default)]
 struct AppState {
     engine: Mutex<Option<Arc<TypingEngine>>>,
+    shortcuts: std::sync::Mutex<Vec<Shortcut>>,
 }
 
 #[derive(Serialize)]
@@ -233,7 +237,13 @@ async fn list_target_windows(app: AppHandle) -> Result<Vec<WindowInfo>, String> 
         .and_then(|w| w.hwnd().ok())
         .map(|h| h.0);
     let scribble = win_typing::scribble_hwnd(raw);
-    tokio::task::spawn_blocking(move || win_typing::list_windows(scribble))
+    tokio::task::spawn_blocking(move || {
+        let mut list = win_typing::list_windows(scribble);
+        for entry in &mut list {
+            entry.background = background::discover(entry.hwnd);
+        }
+        list
+    })
         .await
         .map_err(|error| error.to_string())
 }
@@ -249,6 +259,9 @@ async fn type_text(
     start_delay_ms: Option<u64>,
     target_window_title: Option<String>,
     target_window_hwnd: Option<i64>,
+    target_pid: Option<u32>,
+    background: Option<background::Field>,
+    document: Option<document::Target>,
     mistakes_enabled: Option<bool>,
     mistake_chance: Option<f32>,
     thinking_pauses: Option<bool>,
@@ -270,7 +283,10 @@ async fn type_text(
                 wpm: wpm.unwrap_or(220).clamp(10, 2000),
                 start_delay_ms: start_delay_ms.unwrap_or(0).min(30_000),
                 lock_focus,
+                background,
+                document,
                 target_window_hwnd: hwnd,
+                target_pid,
                 target_window_title: title,
                 auto_repair: auto_repair.unwrap_or(true),
                 mistakes_enabled: mistakes_enabled.unwrap_or(false),
@@ -367,27 +383,10 @@ pub fn run() {
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             app.deep_link().register_all()?;
 
-            // Register F9 = start, F10 = cancel. Failures are non-fatal —
-            // the in-app buttons still work. The most common reason a
-            // shortcut fails to register is that another app already owns
-            // it; in that case we surface the error to the frontend so
-            // the Settings panel can show "in use".
-            let manager = app.global_shortcut();
-            let f9 = Shortcut::new(Some(Modifiers::empty()), Code::F9);
-            let f10 = Shortcut::new(Some(Modifiers::empty()), Code::F10);
-            let f11 = Shortcut::new(Some(Modifiers::empty()), Code::F11);
-            if let Err(e) = manager.register(f9) {
-                eprintln!("[scribble] F9 shortcut not registered: {e}");
-            }
-            if let Err(e) = manager.register(f10) {
-                eprintln!("[scribble] F10 shortcut not registered: {e}");
-            }
-            if let Err(e) = manager.register(f11) {
-                eprintln!("[scribble] F11 shortcut not registered: {e}");
-            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            configure_shortcuts,
             app_info,
             machine_id,
             auth_storage_get,
@@ -402,6 +401,8 @@ pub fn run() {
             desktop_actions::press_keys,
             desktop_actions::gpu_memory,
             list_target_windows,
+            word::list_word_windows,
+            document::google_document,
             type_text,
             cancel_typing,
             pause_typing,
@@ -434,21 +435,42 @@ fn handle_global_shortcut(
     if event.state() != ShortcutState::Pressed {
         return;
     }
-    if shortcut.matches(Modifiers::empty(), Code::F9) {
-        let _ = app.emit("hotkey://start", ());
-    } else if shortcut.matches(Modifiers::empty(), Code::F10) {
-        let _ = app.emit("hotkey://cancel", ());
-    } else if shortcut.matches(Modifiers::empty(), Code::F11) {
-        let app_clone = app.clone();
-        tauri::async_runtime::spawn(async move {
-            if let Some(st) = app_clone.try_state::<AppState>() {
-                if let Some(engine) = st.engine.lock().await.as_ref() {
-                    engine.toggle_pause().await;
-                }
-            }
-        });
-        let _ = app.emit("hotkey://pause", ());
+    let state = app.state::<AppState>();
+    let Ok(keys) = state.shortcuts.lock() else { return };
+    if let Some(index) = keys.iter().position(|key| key == shortcut) {
+        let _ = app.emit(["hotkey://start", "hotkey://cancel", "hotkey://pause"][index], ());
     }
+}
+
+const FUNCTION_KEYS: [Code; 11] = [Code::F1, Code::F2, Code::F3, Code::F4, Code::F5,
+    Code::F6, Code::F7, Code::F8, Code::F9, Code::F10, Code::F11];
+
+#[tauri::command]
+fn configure_shortcuts(app: AppHandle, keys: Vec<u8>) -> Result<(), String> {
+    if !keys.is_empty() && (keys.len() != 3 || keys.iter().enumerate().any(|(i, n)|
+        !(1..=11).contains(n) || keys[..i].contains(n))) {
+        return Err("Choose three different keys from F1 through F11.".into());
+    }
+    let state = app.state::<AppState>();
+    let mut active = state.shortcuts.lock().map_err(|_| "Shortcut settings unavailable")?;
+    let manager = app.global_shortcut();
+    let next: Vec<_> = keys.iter().map(|n| Shortcut::new(Some(Modifiers::empty()), FUNCTION_KEYS[*n as usize - 1])).collect();
+    // Reserve new keys first so a conflict doesn't break the existing shortcuts.
+    let mut added = Vec::new();
+    for (i, key) in next.iter().enumerate() {
+        if !active.contains(key) {
+            if manager.register(*key).is_err() {
+                for item in added { let _ = manager.unregister(item); }
+                return Err(format!("F{} is unavailable. Choose another shortcut in Settings.", keys[i]));
+            }
+            added.push(*key);
+        }
+    }
+    for key in active.iter().filter(|k| !next.contains(k)) {
+        let _ = manager.unregister(*key);
+    }
+    *active = next;
+    Ok(())
 }
 
 #[cfg(test)]

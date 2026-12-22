@@ -34,16 +34,29 @@ export interface TypingStatus {
   repairs: number
 }
 
+export interface BackgroundField {
+  window: number
+  field: number
+  pid: number
+}
+
 export interface TargetWindowInfo {
+  pid: number
+  background?: BackgroundField | null
   title: string
   hwnd: number
 }
 
+export interface WordWindow { hwnd: number; pid: number; name: string }
+
 export interface TypingStartOptions {
+  document?: ({ kind: 'word' } & WordWindow) | { kind: 'docs'; id: string; tab: string; token: string }
+  background?: BackgroundField
   wpm?: number
   autoRepair?: boolean
   startDelayMs?: number
   /** Win32 HWND; preferred over title when set. */
+  targetPid?: number
   targetWindowHwnd?: number
   /** Fallback when HWND unset — empty = focused window after countdown. */
   targetWindowTitle?: string
@@ -81,9 +94,12 @@ export async function startTyping(text: string, options: TypingStartOptions = {}
   }
   await t.invoke('type_text', {
     text,
+    document: options.document ?? null,
+    background: options.background ?? null,
     wpm: options.wpm ?? 220,
     autoRepair: options.autoRepair ?? true,
     startDelayMs: options.startDelayMs ?? 0,
+    targetPid: options.targetPid ?? null,
     targetWindowHwnd: options.targetWindowHwnd ?? 0,
     targetWindowTitle: options.targetWindowTitle ?? '',
     mistakesEnabled: options.mistakesEnabled ?? false,

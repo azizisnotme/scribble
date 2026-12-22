@@ -19,17 +19,36 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Install frontend dependencies
-        run: npm install
+      - name: Check release configuration
+        shell: pwsh
+        env:
+          SIGNING_READY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw 'Release tag and desktop version must match.' }
+          if ($env:SIGNING_READY -ne 'true') { throw 'Missing Tauri updater signing key.' }
+          if (!$env:VITE_SUPABASE_URL -or !$env:VITE_SUPABASE_ANON_KEY) { throw 'Configure the public Supabase client variables before shipping.' }
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - run: npm run lint
+      - run: npm test
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
       - uses: tauri-apps/tauri-action@v0
         env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
           releaseName: Scribble v__VERSION__
-          releaseBody: Scribble update. Open the app and it installs this release.
+          releaseBody: Windows x64 release with signed Scribble updater artifacts.
+          includeUpdaterJson: true
           releaseDraft: false
           prerelease: false

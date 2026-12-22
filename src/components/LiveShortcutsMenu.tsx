@@ -3,13 +3,16 @@ import { Keyboard, ChevronDown } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
+import { useControls } from '@/lib/preferences'
+
 const SHORTCUTS = [
-  { keys: 'F9', action: 'Start typing', note: 'Focus target window first' },
+  { keys: 'F9', action: 'Start typing', note: 'Uses your Live destination' },
   { keys: 'F10', action: 'Stop', note: 'Cancels immediately' },
   { keys: 'F11', action: 'Pause / resume', note: 'Hold position in text' },
 ] as const
 
 export function LiveShortcutsMenu({ className }: { className?: string }) {
+  const { keys } = useControls()
   const [open, setOpen] = useState(false)
 
   return (
@@ -32,26 +35,25 @@ export function LiveShortcutsMenu({ className }: { className?: string }) {
             aria-label="Close shortcuts menu"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute left-0 top-full z-50 mt-2 w-[min(320px,calc(100vw-3rem))] rounded-xl border border-border/60 bg-card p-3 shadow-xl">
+          <div className="absolute right-0 top-full z-50 mt-2 w-[min(320px,calc(100vw-3rem))] rounded-xl border border-border/60 bg-card p-3 shadow-xl">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               Live typing keys
             </p>
             <ul className="space-y-2">
-              {SHORTCUTS.map((s) => (
+              {SHORTCUTS.map((s, index) => (
                 <li key={s.keys} className="flex items-start justify-between gap-3 text-[12px]">
                   <div>
                     <p className="font-medium text-foreground">{s.action}</p>
                     <p className="text-[11px] text-muted-foreground">{s.note}</p>
                   </div>
                   <kbd className="shrink-0 rounded-md border border-border/70 bg-secondary/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
-                    {s.keys}
+                    F{keys[index]}
                   </kbd>
                 </li>
               ))}
             </ul>
             <p className="mt-3 border-t border-border/50 pt-2 text-[11px] leading-relaxed text-muted-foreground">
-              F10/F11 work from any screen while a session is active. Pick a target window on Live, or use the
-              focused window after the think-time countdown.
+              Stop and pause work from any screen while a session is active. Background mode requires a compatible editor selected in Live.
             </p>
           </div>
         </>

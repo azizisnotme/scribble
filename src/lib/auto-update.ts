@@ -2,6 +2,7 @@
  * GitHub Releases updates. A newer signed build installs itself.
  * The release must be public at github.com/azizisnotme/scribble.
  */
+import { typingSessionSnapshot, waitForTypingSession } from '@/lib/typing-session'
 import { inTauri } from '@/lib/ipc'
 
 export type UpdatePromptResult = 'no_update' | 'installing' | 'unavailable'
@@ -40,12 +41,19 @@ async function installUpdate(update: import('@tauri-apps/plugin-updater').Update
 }
 
 /** Install a newer GitHub release immediately. Missing releases and offline checks do not block the app. */
-export async function installAvailableUpdate(): Promise<UpdatePromptResult> {
+let pending: Promise<UpdatePromptResult> | undefined
+export function installAvailableUpdate(): Promise<UpdatePromptResult> {
+  pending ??= performUpdate().finally(() => { pending = undefined })
+  return pending
+}
+
+async function performUpdate(): Promise<UpdatePromptResult> {
   if (!inTauri) return 'unavailable'
   try {
     const { check } = await import('@tauri-apps/plugin-updater')
     const update = await check({ timeout: 30000 })
     if (!update) return 'no_update'
+    while (typingSessionSnapshot().running) await waitForTypingSession()
     return await installUpdate(update)
   } catch {
     report(null)

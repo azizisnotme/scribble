@@ -78,7 +78,7 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
     <aside
       className={cn(
         'flex h-full shrink-0 flex-col border-r border-border/30 bg-sidebar/80 backdrop-blur-xl transition-[width]',
-        collapsed ? 'w-[76px]' : 'w-[76px] min-[860px]:w-[248px]',
+        collapsed ? 'w-[76px]' : 'w-[76px] min-[860px]:w-[218px]',
       )}
     >
       <div
@@ -90,11 +90,11 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
         <ScribbleMarkBadge />
         <div className={cn(collapsed ? 'hidden' : 'hidden min-[860px]:block')}>
           <p className="font-display text-[19px] leading-none tracking-tight text-sidebar-foreground">Scribble</p>
-          <p className="mt-1 text-[11px] text-sidebar-muted">Write anywhere</p>
+          <p className="mt-1 text-[11px] text-sidebar-muted">Writing workspace</p>
         </div>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-5 overflow-auto px-3 pb-2">
+      <nav className="flex flex-1 flex-col gap-4 overflow-auto px-3 pb-2">
         {GROUPS.map((group) => {
           const items = group.ids
             .map((id) => itemsById.get(id))
@@ -126,7 +126,7 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
                     className={cn(
                       'relative flex h-10 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors',
                       isActive
-                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        ? 'bg-primary/15 text-primary shadow-[inset_3px_0_0_currentColor]'
                         : 'text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground',
                     )}
                   >
@@ -162,7 +162,7 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
           onClick={toggleCollapsed}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="flex h-9 w-full items-center justify-center rounded-xl text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground lg:flex"
+          className="hidden h-9 w-full items-center justify-center rounded-xl text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground min-[860px]:flex"
         >
           {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </button>

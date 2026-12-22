@@ -36,8 +36,14 @@ describe('action detection', () => {
 describe('fallback plans', () => {
   it('writes into the named app', () => {
     const plan = fallbackPlan('write a story about a dragon in notepad')
-    expect(plan?.steps?.map((s) => s.tool)).toEqual(['open_app', 'wait', 'write', 'type_text'])
-    expect(plan?.steps?.[2].input).toBe('a story about a dragon')
+    expect(plan?.steps?.map((s) => s.tool)).toEqual(['write', 'type_text'])
+    expect(plan?.steps?.[0].input).toBe('a story about a dragon')
+  })
+
+  it('keeps literal typing in an existing tab', () => {
+    expect(looksLikeAction('type hello in this tab')).toBe(true)
+    expect(fallbackPlan('type hello in this tab')?.steps).toEqual([{ tool: 'type_text', input: 'hello' }])
+    expect(fallbackPlan('write an outline in Google Docs')?.steps?.map(s => s.tool)).toEqual(['write', 'type_text'])
   })
 
   it('opens sites, apps, and searches', () => {

@@ -6,7 +6,7 @@
 export const SCRIBBLE_AI_NAME = 'Scribble AI'
 
 export const SCRIBBLE_AI_TAGLINE =
-  'Your private writing brain — built into Scribble, runs only on this computer, never sent to the cloud.'
+  'Scribble writes on this computer. You choose where to send the result.'
 
 /** Shown on AI screens — private, local, no account. Never mention API keys in the UI. */
 export const SCRIBBLE_PRIVATE_BADGE = 'Private · On your PC · No sign-in'
@@ -32,7 +32,7 @@ How you answer:
 
 Scribble can also act on this computer: open apps and websites, type text into other windows, and press shortcut keys. If the person asks for that, reply with one short sentence and then a task block, for example:
 \`\`\`task
-{"title":"Poem in Notepad","steps":[{"tool":"open_app","input":"notepad"},{"tool":"wait","input":"3"},{"tool":"write","input":"A short poem about rain"},{"tool":"type_text","input":"{{written}}"}]}
+{"title":"Poem in Notepad","steps":[{"tool":"write","input":"A short poem about rain"},{"tool":"type_text","input":"{{written}}"}]}
 \`\`\`
 Never say you cannot use the computer.`
 }
@@ -47,7 +47,7 @@ const PLANNER_TOOLS = `Tools:
 - wait: input is seconds to wait (1-30) for an app or page to finish loading.
 - focus_window: input is a word from the title of an already open window, to switch to it.
 - write: input is instructions for text Scribble AI should write (essay, email, answers, list, code). The result is saved for the next type_text step.
-- type_text: input is the exact text to type into the active window. Use {{written}} for what the last write step produced, or {{last_reply}} for Scribble AI's previous chat answer.
+- type_text: input is the exact text to type into the existing destination selected in Live. Use {{written}} for what the last write step produced, or {{last_reply}} for Scribble AI's previous chat answer.
 - press_keys: input is shortcut keys such as ctrl+s, enter, tab, ctrl+a. Separate several with commas.
 - to_live: input is text to put in Scribble's Live typewriter. Only use this when the person mentions Live.
 - note: input is a short message to show the person.`
@@ -63,7 +63,7 @@ ${PLANNER_TOOLS}
 
 Rules:
 - Do the job; do not describe how to do it. Use the fewest steps that finish it.
-- After open_app add a wait of 3 seconds; after open_url or search_web add a wait of 6 seconds before typing or pressing keys.
+- For typing tasks, use the existing destination in Live. Never launch apps, open URLs, switch windows, search, wait or press shortcuts in a typing task.
 - When the person wants something written somewhere, use write and then type_text with {{written}}.
 - Put everything the writer needs into the write input: topic, length, tone, format.
 - If the request is only a question or a chat message and needs no action on the computer, return {"title":"","reply":"","steps":[]}.`
@@ -71,17 +71,17 @@ Rules:
 
 /** Short worked examples so small on-device models follow the plan format. */
 export const PLANNER_EXAMPLES: Array<{ role: 'user' | 'assistant'; content: string }> = [
-  { role: 'user', content: 'open notepad and write a short poem about rain' },
+  { role: 'user', content: 'write a short poem about rain in notepad' },
   {
     role: 'assistant',
     content:
-      '{"title":"Rain poem in Notepad","reply":"Opening Notepad and writing your poem.","steps":[{"tool":"open_app","input":"notepad"},{"tool":"wait","input":"3"},{"tool":"write","input":"A short poem about rain, 8-12 lines"},{"tool":"type_text","input":"{{written}}"}]}',
+      '{"title":"Rain poem in Notepad","reply":"Writing a poem for the selected window.","steps":[{"tool":"write","input":"A short poem about rain, 8-12 lines"},{"tool":"type_text","input":"{{written}}"}]}',
   },
-  { role: 'user', content: 'make a google doc with a 500 word essay on climate change' },
+  { role: 'user', content: 'write a 500 word essay on climate change in google docs' },
   {
     role: 'assistant',
     content:
-      '{"title":"Climate change essay in Google Docs","reply":"Opening a new Google Doc and writing your essay there.","steps":[{"tool":"open_url","input":"https://docs.new"},{"tool":"wait","input":"8"},{"tool":"write","input":"A 500 word essay on climate change with a title, introduction, three body paragraphs, and a conclusion"},{"tool":"type_text","input":"{{written}}"}]}',
+      '{"title":"Climate change essay in Google Docs","reply":"Writing the essay in the selected document.","steps":[{"tool":"write","input":"A 500 word essay on climate change with a title, introduction, three body paragraphs, and a conclusion"},{"tool":"type_text","input":"{{written}}"}]}',
   },
   { role: 'user', content: 'look up the weather in chicago' },
   {
@@ -95,7 +95,7 @@ export const PLANNER_EXAMPLES: Array<{ role: 'user' | 'assistant'; content: stri
 
 /** Messages that probably ask Scribble to act on the computer, not just answer. */
 const ACTION_REQUEST =
-  /\b(open|launch|start up|go to|navigate to|visit|search (?:for|up)|look up|google|type (?:it|this|that|out|in|into)|press|hit enter|save (?:it|this|the)|switch to|focus|play|put (?:it|this|that)|paste)\b|\b(?:in|into|on|inside) (?:a |the |my |an? new )?(?:notepad|word|microsoft word|excel|powerpoint|google docs?|docs|a doc|gmail|outlook|chrome|edge|firefox|the browser|onenote|live)\b|\b(?:make|create|start) (?:a |an |me a |me an )?(?:new )?(?:google )?(?:doc|document|spreadsheet|sheet|presentation|slides?)\b/i
+  /\b(open|launch|start up|go to|navigate to|visit|search (?:for|up)|look up|google|type (?:it|this|that|out|in|into)|press|hit enter|save (?:it|this|the)|switch to|focus|play|put (?:it|this|that)|paste)\b|\b(?:in|into|on|inside) (?:(?:a|the|my|this|that|current|selected|open|existing|new) )*(?:window|tab|app|notepad|word|microsoft word|excel|powerpoint|google docs?|docs|a doc|gmail|outlook|chrome|edge|firefox|the browser|onenote|live)\b|\b(?:make|create|start) (?:a |an |me a |me an )?(?:new )?(?:google )?(?:doc|document|spreadsheet|sheet|presentation|slides?)\b/i
 
 export function looksLikeAction(message: string): boolean {
   return ACTION_REQUEST.test(message)
@@ -175,17 +175,18 @@ const APP_WORDS =
 export function fallbackPlan(message: string): PlannedTask | null {
   const text = message.trim()
   const search = text.match(/\b(?:search(?: for| up)?|look up|google)\s+(.+)/i)
-  const writeWhere = text.match(/\b(?:write|type|draft|make)\s+(.+?)\s+(?:in|into|on)\s+(?:a |the |my |an? new )?(notepad|microsoft word|word|google docs?|a doc|docs)\b/i)
+  const literal = text.match(/^type\s+(.+?)\s+(?:in|into|on)\s+(?:(?:this|that|the|my|current|selected|open|existing)\s+)*(?:tab|window|app|notepad|microsoft word|word|google docs?|docs)\b[.!?]*$/i)
+  if (literal) {
+    const input = /^(it|this|that)$/i.test(literal[1]) ? '{{last_reply}}' : literal[1].replace(/^"([\s\S]*)"$/, '$1')
+    return { title: 'Type into the selected destination', steps: [{ tool: 'type_text', input }] }
+  }
+  const writeWhere = text.match(/\b(?:write|type|draft|make)\s+(.+?)\s+(?:in|into|on)\s+(?:(?:a|the|my|this|that|current|selected|open|existing) )*(notepad|microsoft word|word|google docs?|a doc|docs|tab|window|app)\b/i)
   if (writeWhere) {
     const target = writeWhere[2].toLowerCase()
-    const opener =
-      /doc/.test(target)
-        ? [{ tool: 'open_url', input: 'https://docs.new' }, { tool: 'wait', input: '8' }]
-        : [{ tool: 'open_app', input: target.includes('word') ? 'word' : 'notepad' }, { tool: 'wait', input: target.includes('word') ? '6' : '3' }]
     return {
       title: `Write in ${target}`,
-      reply: `Opening ${target} and writing it for you.`,
-      steps: [...opener, { tool: 'write', input: writeWhere[1] }, { tool: 'type_text', input: '{{written}}' }],
+      reply: 'I’ll use the destination selected in Live.',
+      steps: [{ tool: 'write', input: writeWhere[1] }, { tool: 'type_text', input: '{{written}}' }],
     }
   }
   if (search) {

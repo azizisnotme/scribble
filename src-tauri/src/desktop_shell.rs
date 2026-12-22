@@ -161,7 +161,7 @@ fn build_overlay(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     WebviewWindowBuilder::new(app, "countdown", WebviewUrl::App("index.html?overlay=countdown".into()))
-        .title("Scribble countdown")
+        .title("Scribble mini-player")
         .inner_size(400.0, 176.0)
         .transparent(true)
         .background_color(tauri::window::Color(0, 0, 0, 0))
@@ -170,6 +170,7 @@ fn build_overlay(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .skip_taskbar(true)
         .resizable(false)
         .visible(false)
+        .focusable(false)
         .focused(false)
         .shadow(false)
         .build()?;
@@ -177,7 +178,7 @@ fn build_overlay(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[tauri::command]
-pub fn overlay_set_visible(app: AppHandle, visible: bool) {
+pub fn overlay_set_visible(app: AppHandle, visible: bool, corner: Option<String>) {
     let Some(window) = app.get_webview_window("countdown") else {
         return;
     };
@@ -192,8 +193,9 @@ pub fn overlay_set_visible(app: AppHandle, visible: bool) {
         let size = monitor.size();
         let width = 400.0 * scale;
         let height = 176.0 * scale;
-        let x = position.x as f64 + size.width as f64 - width - 28.0 * scale;
-        let y = position.y as f64 + size.height as f64 - height - 72.0 * scale;
+        let corner = corner.as_deref().unwrap_or("bottom-right");
+        let x = position.x as f64 + if corner.ends_with("left") { 18.0 * scale } else { size.width as f64 - width - 18.0 * scale };
+        let y = position.y as f64 + if corner.starts_with("top") { 18.0 * scale } else { size.height as f64 - height - 64.0 * scale };
         let _ = window.set_position(tauri::Position::Physical(PhysicalPosition::new(x as i32, y as i32)));
     }
     let _ = window.show();

@@ -457,3 +457,21 @@ html.overlay-clear #root {
     padding: 0 0.85rem;
   }
 }
+
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter, dialog[open] { animation: page-in 165ms ease-out; }
+  button:not(:disabled):active { scale: .98; }
+  button { transition: color .15s, background-color .15s, border-color .15s, scale .12s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+button:not(:disabled), select:not(:disabled) { cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible {
+  outline: 2px solid hsl(var(--primary)); outline-offset: 3px;
+}
+select option { background: hsl(var(--card)); color: hsl(var(--foreground)); }

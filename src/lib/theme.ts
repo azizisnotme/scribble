@@ -52,6 +52,16 @@ export function setUiTheme(id: UiThemeId): void {
 
 function applyUiThemeToDom(id: UiThemeId): void {
   const root = document.documentElement
+  root.style.colorScheme = ['classic_light','frost','parchment'].includes(id) ? 'light' : 'dark'
+  const hue = localStorage.getItem('scribble_accent')
+  const light = root.style.colorScheme === 'light'
+  for (const prop of ['--primary', '--ring', '--primary-foreground']) root.style.removeProperty(prop)
+  if (hue && /^\d{1,3}$/.test(hue)) {
+    const accent = hue + (light ? ' 74% 32%' : ' 86% 73%')
+    root.style.setProperty('--primary', accent)
+    root.style.setProperty('--ring', accent)
+    root.style.setProperty('--primary-foreground', light ? '0 0% 100%' : '222 42% 8%')
+  }
   if (id === 'cobalt') delete root.dataset.uiTheme
   else root.dataset.uiTheme = id
 }

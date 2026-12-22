@@ -2,10 +2,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { CountdownHud } from '@/components/CountdownHud'
-import App from './App.tsx'
 import { initUiTheme } from '@/lib/theme'
-import { AuthProvider } from '@/contexts/AuthContext'
-import { loadQueuedDraft } from '@/lib/live-draft'
+import { migrateLegacyDraft } from '@/lib/live-draft'
 import { initializeStorage } from '@/lib/storage'
 import { AppErrorBoundary } from '@/components/AppErrorBoundary'
 
@@ -19,8 +17,8 @@ if (overlay === 'countdown') {
   document.documentElement.classList.add('overlay-clear')
   root.render(<CountdownHud />)
 } else {
-  loadQueuedDraft()
-  root.render(
+  migrateLegacyDraft()
+  void Promise.all([import('./App'), import('@/contexts/AuthContext')]).then(([{ default: App }, { AuthProvider }]) => root.render(
     <StrictMode>
       <AppErrorBoundary>
         <AuthProvider>
@@ -28,5 +26,5 @@ if (overlay === 'countdown') {
         </AuthProvider>
       </AppErrorBoundary>
     </StrictMode>,
-  )
+  )).catch(() => { document.getElementById('root')!.textContent = 'Scribble could not load. Restart the app.' })
 }

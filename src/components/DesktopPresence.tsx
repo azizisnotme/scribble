@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { inTauri } from '@/lib/ipc'
 import { pushTextToLiveBuffer } from '@/lib/live-buffer-bridge'
 import { policySnapshot, useAppPolicy } from '@/lib/app-policy'
-import { useTypingRunning } from '@/lib/typing-session'
+import { useControls } from '@/lib/preferences'
+import { useTypingRunning, typingSessionSnapshot } from '@/lib/typing-session'
 
 interface ClipboardOffer {
   text: string
@@ -14,14 +15,15 @@ interface ClipboardOffer {
 }
 
 export function DesktopPresence({ onOpenLive }: { onOpenLive: () => void }) {
+  const { corner } = useControls()
   const running = useTypingRunning()
   const policy = useAppPolicy()
   const [offer, setOffer] = useState<ClipboardOffer | null>(null)
 
   useEffect(() => {
     if (!inTauri) return
-    void invoke('overlay_set_visible', { visible: running && policy.overlayOn }).catch(() => {})
-  }, [policy.overlayOn, running])
+    void invoke('overlay_set_visible', { corner, visible: running && !typingSessionSnapshot().background && policy.overlayOn && corner !== 'off' }).catch(() => {})
+  }, [corner, policy.overlayOn, running])
 
   useEffect(() => {
     if (!inTauri) return

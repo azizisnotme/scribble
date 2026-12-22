@@ -1,7 +1,7 @@
 {
   "name": "scribble",
   "private": true,
-  "version": "0.2.10",
+  "version": "0.5.0",
   "type": "module",
   "description": "Scribble — native desktop typing assistant (Tauri + Rust + React).",
   "scripts": {
@@ -35,7 +35,9 @@
     "@tauri-apps/plugin-updater": "^2.10.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "fflate": "^0.8.4",
     "lucide-react": "^1.14.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "tailwind-merge": "^3.5.0",
