@@ -132,12 +132,19 @@ operating system credential vault rather than stored in WebView
 
 ### Live typing
 
-Paste text, set a target WPM (40–600), choose a pre-roll (1–5 s), press
-**Start** or **F9**. Scribble counts down, then types every character into
-whichever window has focus. **F10** cancels at any time.
+Paste text, choose a speed and countdown, then press **Start** or **F9**.
+Select a target window or focus the destination during the countdown.
+On Windows, Scribble checks the target before each keystroke and stops
+if a different window takes focus. **F10** cancels and **F11** pauses or resumes.
 
-The engine handles Unicode and newlines correctly. Throttled progress
-events flow back so the UI shows `typed / total` and a progress bar.
+Live saves edits immediately. **Undo clear** restores the cleared text until
+you replace it or leave Live. Sending new text during a run queues it for
+when the run ends. Sending another draft replaces the queued one.
+
+To check Windows typing on an interactive desktop, run
+`./scripts/test-windows-typing.ps1` from PowerShell. It briefly focuses a
+temporary text box and checks multiline input, Unicode, and Backspace.
+The regular Rust test suite skips this interactive check.
 
 ### OCR scanner
 

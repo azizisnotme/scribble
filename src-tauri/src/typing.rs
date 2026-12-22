@@ -104,7 +104,8 @@ impl TypingEngine {
             .unwrap_or(false);
         let typed = inner.typed.load(Ordering::Relaxed);
         let chars = inner.text.chars().collect::<Vec<_>>();
-        let (word_index, word_total, current_word) = word_stats(&chars, typed as usize);
+        let (word_index, word_total, current_word) =
+            word_stats(&chars, &word_ranges(&chars), typed as usize);
         TypingStatus {
             running,
             paused: inner.pause.load(Ordering::Relaxed),
@@ -189,7 +190,10 @@ impl TypingEngine {
             let (reason, total) = match outcome {
                 Ok(true) => ("completed", typed_task.load(Ordering::Relaxed)),
                 Ok(false) => ("cancelled", typed_task.load(Ordering::Relaxed)),
-                Err(_) => ("error", typed_task.load(Ordering::Relaxed)),
+                Err(error) => {
+                    let _ = app.emit("typing://error", error.to_string());
+                    ("error", typed_task.load(Ordering::Relaxed))
+                }
             };
             let _ = app.emit(
                 "typing://done",
@@ -222,10 +226,8 @@ fn scribble_hwnd(app: &AppHandle) -> Option<TargetHandle> {
     win_typing::scribble_hwnd(raw)
 }
 
-/// Completed words, total words, and the word currently being typed.
-/// Position 0 is always `0 / total`. A word counts once its last character is typed.
-fn word_stats(chars: &[char], pos: usize) -> (u64, u64, String) {
-    let mut words: Vec<(usize, String)> = Vec::new();
+fn word_ranges(chars: &[char]) -> Vec<(usize, usize)> {
+    let mut words = Vec::new();
     let mut index = 0;
     while index < chars.len() {
         while index < chars.len() && chars[index].is_whitespace() {
@@ -238,29 +240,26 @@ fn word_stats(chars: &[char], pos: usize) -> (u64, u64, String) {
         while index < chars.len() && !chars[index].is_whitespace() {
             index += 1;
         }
-        words.push((index, chars[start..index].iter().collect()));
+        words.push((start, index));
     }
-    let word_total = words.len() as u64;
-    let completed = words.iter().filter(|(end, _)| *end <= pos).count() as u64;
+    words
+}
+
+/// End offsets are exclusive. Binary search also handles rewinds after a repair.
+fn word_stats(chars: &[char], words: &[(usize, usize)], pos: usize) -> (u64, u64, String) {
+    let completed = words.partition_point(|&(_, end)| end <= pos);
     let current = words
-        .iter()
-        .find(|(end, _)| pos < *end)
-        .map(|(_, text)| text.clone())
+        .get(completed)
+        .map(|&(start, end)| chars[start..end].iter().collect())
         .unwrap_or_default();
-    (completed, word_total, current)
+    (completed as u64, words.len() as u64, current)
 }
 
 /// User deleted trailing text: focused field value is a strict prefix of what we intended.
 fn detect_user_deletion(actual: &str, expected: &str) -> Option<usize> {
-    let actual = actual.trim_end();
-    let actual_n = actual.chars().count();
-    let expected_n = expected.chars().count();
-    if actual.is_empty() || actual_n >= expected_n {
-        return None;
-    }
-    let prefix: String = expected.chars().take(actual_n).collect();
-    if actual == prefix {
-        return Some(actual_n);
+    let actual = actual.replace("\r\n", "\n");
+    if !actual.is_empty() && actual.len() < expected.len() && expected.starts_with(&actual) {
+        return Some(actual.chars().count());
     }
     None
 }
@@ -289,7 +288,15 @@ async fn sleep_interruptible(ms: u64, cancel: &AtomicBool) -> bool {
     !cancel.load(Ordering::Relaxed)
 }
 
-fn type_char(enigo: &mut Enigo, ch: char) -> Result<()> {
+fn check_target(target: TargetHandle) -> Result<()> {
+    if target != 0 && !win_typing::is_target_foreground(target) {
+        return Err(anyhow!("Typing stopped because the target window lost focus."));
+    }
+    Ok(())
+}
+
+fn type_char(enigo: &mut Enigo, target: TargetHandle, ch: char) -> Result<()> {
+    check_target(target)?;
     if ch == '\n' {
         enigo
             .key(enigo::Key::Return, enigo::Direction::Click)
@@ -305,7 +312,8 @@ fn type_char(enigo: &mut Enigo, ch: char) -> Result<()> {
     }
 }
 
-fn type_backspace(enigo: &mut Enigo) -> Result<()> {
+fn type_backspace(enigo: &mut Enigo, target: TargetHandle) -> Result<()> {
+    check_target(target)?;
     enigo
         .key(enigo::Key::Backspace, enigo::Direction::Click)
         .map_err(|e| anyhow!("key Backspace: {e}"))
@@ -368,6 +376,7 @@ fn mistake_char(intended: char, rng: &mut impl Rng) -> char {
 
 async fn type_mistake_then_correct(
     enigo: &mut Enigo,
+    target: TargetHandle,
     intended: char,
     delay_ms: u64,
     cancel: &AtomicBool,
@@ -381,7 +390,7 @@ async fn type_mistake_then_correct(
         }
         let wrong = mistake_char(intended, rng);
         typed_mistakes.push(wrong);
-        type_char(enigo, wrong)?;
+        type_char(enigo, target, wrong)?;
         let frac = rng.gen_range(25..46);
         sleep_interruptible((delay_ms * frac) / 100, cancel).await;
     }
@@ -395,12 +404,13 @@ async fn type_mistake_then_correct(
         if cancel.load(Ordering::Relaxed) {
             return Ok(());
         }
-        type_backspace(enigo)?;
+        type_backspace(enigo, target)?;
         sleep_interruptible(rng.gen_range(15..50), cancel).await;
     }
 
-    sleep_interruptible(rng.gen_range(20..80), cancel).await;
-    type_char(enigo, intended)?;
+    if sleep_interruptible(rng.gen_range(20..80), cancel).await {
+        type_char(enigo, target, intended)?;
+    }
     Ok(())
 }
 
@@ -467,11 +477,11 @@ async fn run_typing(
     let mut rng = StdRng::from_entropy();
     let mut pos: usize = 0;
     let mut last_repair = Instant::now();
-    let mut last_refocus = Instant::now();
     let typing_started = Instant::now();
 
+    let words = word_ranges(&chars);
     let emit_progress = |app: &AppHandle, pos: usize, repairs_n: u64, paused: bool| {
-        let (word_index, word_total, current_word) = word_stats(&chars, pos);
+        let (word_index, word_total, current_word) = word_stats(&chars, &words, pos);
         let _ = app.emit(
             "typing://progress",
             ProgressEvent {
@@ -497,18 +507,8 @@ async fn run_typing(
             return Ok(false);
         }
 
-        if opts.lock_focus
-            && target != 0
-            && !win_typing::is_target_foreground(target)
-            && last_refocus.elapsed() >= Duration::from_secs(1)
-        {
-            win_typing::refocus_target(target);
-            last_refocus = Instant::now();
-        }
+        check_target(target)?;
 
-        // Only treat a *shorter strict prefix* as a user deletion — UIA often returns
-        // partial/wrong values; comparing loosely used to rewind pos without backspacing,
-        // which duplicated text and never finished.
         if opts.auto_repair
             && !opts.mistakes_enabled
             && pos > 0
@@ -519,17 +519,9 @@ async fn run_typing(
                 let expected: String = chars.iter().take(pos).collect();
                 if let Some(typed_len) = detect_user_deletion(&actual, &expected) {
                     if typed_len + 2 < pos {
-                        let rewind = pos - typed_len;
-                        for _ in 0..rewind {
-                            if cancel.load(Ordering::Relaxed) {
-                                return Ok(false);
-                            }
-                            type_backspace(&mut enigo)?;
-                            if !sleep_interruptible(12, &cancel).await {
-                                return Ok(false);
-                            }
-                        }
+                        // The missing suffix is already gone. Keep the matching prefix intact.
                         pos = typed_len;
+                        typed.store(pos as u64, Ordering::Relaxed);
                         repairs.fetch_add(1, Ordering::Relaxed);
                         emit_progress(
                             &app,
@@ -556,10 +548,12 @@ async fn run_typing(
             && ch.is_alphabetic()
             && rng.gen::<f32>() < opts.mistake_chance.clamp(0.0, 1.0)
         {
-            type_mistake_then_correct(&mut enigo, ch, delay_ms, &cancel, &mut rng).await?;
-        } else if let Err(e) = type_char(&mut enigo, ch) {
-            let _ = app.emit("typing://error", e.to_string());
-            return Err(e);
+            type_mistake_then_correct(&mut enigo, target, ch, delay_ms, &cancel, &mut rng).await?;
+        } else {
+            type_char(&mut enigo, target, ch)?;
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(false);
         }
 
         pos += 1;
@@ -591,25 +585,56 @@ async fn run_typing(
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "Requires the dedicated textbox in scripts/test-windows-typing.ps1"]
+    fn windows_textbox_smoke() {
+        let hwnd: TargetHandle = std::env::var("SCRIBBLE_TEST_HWND").unwrap().parse().unwrap();
+        assert_ne!(hwnd, 0);
+        let title = format!("Scribble typing test {hwnd}");
+        assert_eq!(win_typing::find_window_by_title(&title, None), Some(hwnd));
+        let mut enigo = Enigo::new(&Settings::default()).unwrap();
+        win_typing::refocus_target(hwnd);
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(type_char(&mut enigo, -1, 'X').is_err());
+        for ch in "Scribble 42!\nCaf\u{e9} \u{1f980}x".chars() {
+            type_char(&mut enigo, hwnd, ch).unwrap();
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        type_backspace(&mut enigo, hwnd).unwrap();
+    }
+
     #[test]
     fn detects_only_strict_prefix_deletions() {
         assert_eq!(detect_user_deletion("hello", "hello world"), Some(5));
         assert_eq!(detect_user_deletion("hello world", "hello world"), None);
         assert_eq!(detect_user_deletion("hullo", "hello world"), None);
         assert_eq!(detect_user_deletion("", "hello"), None);
+        assert_eq!(detect_user_deletion("a   ", "a   "), None);
+        assert_eq!(detect_user_deletion("a\r\n ", "a\n more"), Some(3));
+    }
+
+    #[test]
+    fn word_stats_support_rewinds_and_unicode() {
+        let chars: Vec<_> = "  🦀a\n b ".chars().collect();
+        let words = word_ranges(&chars);
+        assert_eq!(word_stats(&chars, &words, 7), (2, 2, String::new()));
+        assert_eq!(word_stats(&chars, &words, 4), (1, 2, "b".into()));
+        assert_eq!(word_stats(&chars, &words, 3), (0, 2, "🦀a".into()));
     }
 
     #[test]
     fn word_stats_follow_character_position() {
         let chars = "one two three".chars().collect::<Vec<_>>();
-        let (done, total, current) = word_stats(&chars, 0);
+        let words = word_ranges(&chars);
+        let (done, total, current) = word_stats(&chars, &words, 0);
         assert_eq!(done, 0);
         assert_eq!(total, 3);
         assert_eq!(current, "one");
-        let (done, _, current) = word_stats(&chars, 7);
+        let (done, _, current) = word_stats(&chars, &words, 7);
         assert_eq!(done, 2);
         assert_eq!(current, "three");
-        let (done, total, _) = word_stats(&chars, chars.len());
+        let (done, total, _) = word_stats(&chars, &words, chars.len());
         assert_eq!(done, total);
     }
 }

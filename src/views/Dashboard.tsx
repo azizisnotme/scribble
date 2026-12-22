@@ -8,7 +8,8 @@ import type { NavId } from '@/components/Sidebar'
 import { readAnalyticsSummary } from '@/lib/local-engine'
 import { getAiRuntimeSnapshot } from '@/lib/ai-runtime'
 import { useAppPolicy } from '@/lib/app-policy'
-import { KEY_LIVE_DRAFT, useTypingSession } from '@/lib/typing-session'
+import { useLiveDraft } from '@/lib/live-draft'
+import { useTypingSession } from '@/lib/typing-session'
 
 interface DashboardProps {
   onNavigate: (id: NavId) => void
@@ -19,7 +20,7 @@ export function Dashboard({ onNavigate, onSendToLive }: DashboardProps) {
   const session = useTypingSession()
   const policy = useAppPolicy()
   const stats = readAnalyticsSummary(1) as { today_words?: number; today_sessions?: number; lifetime_words?: number }
-  const liveDraft = localStorage.getItem(KEY_LIVE_DRAFT) ?? ''
+  const liveDraft = useLiveDraft()
   const ai = getAiRuntimeSnapshot()
 
   return (
@@ -68,7 +69,7 @@ export function Dashboard({ onNavigate, onSendToLive }: DashboardProps) {
             detail: session.running
               ? `${session.typed}/${session.total} characters`
               : liveDraft
-                ? `${liveDraft.length} characters ready`
+                ? `${Array.from(liveDraft).length} characters ready`
                 : 'Start a new typing run',
           },
           {

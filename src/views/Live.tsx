@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/auth'
 import { useAppPolicy } from '@/lib/app-policy'
 import { py } from '@/lib/ipc'
-import { LIVE_BUFFER_EVENT, LIVE_BUFFER_STORAGE_KEY } from '@/lib/live-buffer-bridge'
+import { setLiveDraft, useHasQueuedDraft, useLiveDraft } from '@/lib/live-draft'
 import {
   clampWpm,
   loadAppWpm,
@@ -29,7 +29,6 @@ import {
 } from '@/lib/typing-engine'
 import {
   KEY_AUTO_REPAIR,
-  KEY_LIVE_DRAFT,
   KEY_MISTAKES,
   KEY_TARGET_HWND,
   KEY_THINKING_PAUSES,
@@ -45,20 +44,14 @@ interface LiveProps {
 
 const FOCUSED_TARGET_LABEL = '(focused window after countdown)'
 
-function loadDraft(): string {
-  try {
-    return localStorage.getItem(KEY_LIVE_DRAFT) ?? ''
-  } catch {
-    return ''
-  }
-}
-
 export function Live({ onStatus }: LiveProps) {
   const session = useTypingSession()
   const policy = useAppPolicy()
   const { isAdmin } = useAuth()
   const { running, paused, countdownMs, wordIndex, wordTotal, currentWord, repairs } = session
-  const [text, setText] = useState(loadDraft)
+  const text = useLiveDraft()
+  const hasQueuedDraft = useHasQueuedDraft()
+  const [cleared, setCleared] = useState('')
   const [wpm, setWpm] = useState(() => loadSavedWpm())
   const [startDelayMs, setStartDelayMs] = useState(() => loadSavedDelayMs())
   const [targetHwnd, setTargetHwnd] = useState(() => {
@@ -93,7 +86,7 @@ export function Live({ onStatus }: LiveProps) {
   const [lastMessage, setLastMessage] = useState<string | null>(null)
 
   const { chars, words } = useMemo(() => {
-    const c = text.length
+    const c = Array.from(text).length
     const w = text.trim() ? text.trim().split(/\s+/).length : 0
     return { chars: c, words: w }
   }, [text])
@@ -112,7 +105,7 @@ export function Live({ onStatus }: LiveProps) {
   }, [refreshWindows])
 
   const beginTyping = useCallback(async () => {
-    const payload = policy.maxChars > 0 ? text.slice(0, policy.maxChars) : text
+    const payload = policy.maxChars > 0 ? Array.from(text).slice(0, policy.maxChars).join('') : text
     if (!isAdmin && (!policy.typingOn || policy.readOnly)) {
       onStatus('The owner turned typing off.', 0)
       setLastMessage('The owner turned typing off.')
@@ -181,22 +174,6 @@ export function Live({ onStatus }: LiveProps) {
     }
   }, [chars, onStatus, text, words])
 
-  const pullFromBridge = useCallback((forceWhileRunning = false) => {
-    try {
-      const p = localStorage.getItem(LIVE_BUFFER_STORAGE_KEY)
-      if (!p?.trim()) return
-      if (running && !forceWhileRunning) {
-        onStatus('New text queued — loads when this session ends.', 0)
-        return
-      }
-      localStorage.removeItem(LIVE_BUFFER_STORAGE_KEY)
-      setText(p)
-      onStatus('Text loaded — set target window and press F9.', 0)
-    } catch {
-      /* ignore */
-    }
-  }, [onStatus, running])
-
   const onStatusRef = useRef(onStatus)
   onStatusRef.current = onStatus
 
@@ -206,27 +183,9 @@ export function Live({ onStatus }: LiveProps) {
     onStatusRef.current(session.message, 0)
   }, [session.error, session.message, session.running])
 
-  useEffect(() => {
-    pullFromBridge()
-    const onBridge = () => pullFromBridge()
-    window.addEventListener(LIVE_BUFFER_EVENT, onBridge)
-    return () => window.removeEventListener(LIVE_BUFFER_EVENT, onBridge)
-  }, [pullFromBridge])
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      try {
-        localStorage.setItem(KEY_LIVE_DRAFT, text)
-      } catch {
-        /* quota */
-      }
-    }, 400)
-    return () => window.clearTimeout(id)
-  }, [text])
-
-  const sessionMatchesDraft = wordTotal > 0 && wordTotal === words
-  const doneWords = sessionMatchesDraft ? wordIndex : 0
-  const goalWords = words
+  const sessionMatchesDraft = session.sourceText === text.trimEnd()
+  const doneWords = running || sessionMatchesDraft ? wordIndex : 0
+  const goalWords = running ? wordTotal : words
   const progressPct = goalWords > 0 ? Math.round((doneWords / goalWords) * 100) : 0
 
   const targetTitle = windows.find((window) => String(window.hwnd) === targetHwnd)?.title ?? 'focused window'
@@ -295,7 +254,7 @@ export function Live({ onStatus }: LiveProps) {
                   <kbd className="rounded border border-border/60 bg-secondary/60 px-1.5 py-0.5 font-mono text-[11px]">
                     F9
                   </kbd>
-                  . Scribble keeps the target in front until you stop.
+                  . Typing stops if the target window loses focus.
                 </p>
               </div>
             </div>
@@ -326,9 +285,18 @@ export function Live({ onStatus }: LiveProps) {
               )}
             </div>
 
+            {hasQueuedDraft && (
+              <p role="status" className="text-xs text-primary">
+                New text queued. It will replace this draft when typing stops.
+              </p>
+            )}
             <textarea
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              aria-label="Source text"
+              onChange={(e) => {
+                setCleared('')
+                setLiveDraft(e.target.value)
+              }}
               disabled={running}
               placeholder="Paste source text here…"
               className="min-h-[200px] resize-y rounded-xl border border-border/60 bg-secondary/25 p-4 font-mono text-[13px] leading-relaxed text-foreground outline-none ring-primary/40 focus:ring-2 disabled:opacity-60"
@@ -565,18 +533,23 @@ export function Live({ onStatus }: LiveProps) {
                 variant="outline"
                 className="rounded-xl"
                 onClick={() => {
-                  setText('')
-                  try {
-                    localStorage.removeItem(KEY_LIVE_DRAFT)
-                  } catch {
-                    /* ignore */
-                  }
+                  setCleared(text)
+                  setLiveDraft('')
                 }}
-                disabled={running}
+                disabled={running || !text}
               >
                 <Trash2 className="mr-1.5 h-4 w-4" strokeWidth={2} />
                 Clear
               </Button>
+
+              {cleared && !text && !running && (
+                <Button variant="outline" onClick={() => {
+                  setLiveDraft(cleared)
+                  setCleared('')
+                }}>
+                  Undo clear
+                </Button>
+              )}
 
               <Button
                 type="button"

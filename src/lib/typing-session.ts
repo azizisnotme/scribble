@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 import { py } from '@/lib/ipc'
-import { LIVE_BUFFER_EVENT, LIVE_BUFFER_STORAGE_KEY } from '@/lib/live-buffer-bridge'
+import { liveDraftSnapshot, loadQueuedDraft } from '@/lib/live-draft'
 import { loadSavedDelayMs, loadSavedWpm } from '@/lib/live-speed'
 import {
   cancelTyping,
@@ -12,7 +12,6 @@ import {
   type TypingStartOptions,
 } from '@/lib/typing-engine'
 
-export const KEY_LIVE_DRAFT = 'scribble_live_draft'
 export const KEY_AUTO_REPAIR = 'scribble_live_auto_repair'
 export const KEY_TARGET_HWND = 'scribble_live_target_hwnd'
 export const KEY_MISTAKES = 'scribble_live_mistakes'
@@ -20,6 +19,7 @@ export const KEY_THINKING_PAUSES = 'scribble_live_thinking_pauses'
 export const MAX_TYPING_CHARS = 100_000
 
 export interface TypingSessionState {
+  sourceText: string
   running: boolean
   paused: boolean
   countdownMs: number
@@ -34,6 +34,7 @@ export interface TypingSessionState {
 }
 
 const initialState: TypingSessionState = {
+  sourceText: '',
   running: false,
   paused: false,
   countdownMs: 0,
@@ -100,18 +101,20 @@ function read(key: string): string {
 export async function startTypingSession(text: string, options: TypingStartOptions): Promise<void> {
   const payload = text.trimEnd()
   if (!payload.trim()) throw new Error('Paste source text first.')
-  if (payload.length > MAX_TYPING_CHARS) {
+  const total = Array.from(payload).length
+  if (total > MAX_TYPING_CHARS) {
     throw new Error(`Text is too long. Scribble supports up to ${MAX_TYPING_CHARS.toLocaleString()} characters per run.`)
   }
   if (state.running) return
 
   activeText = payload
   update({
+    sourceText: payload,
     running: true,
     paused: false,
     countdownMs: options.startDelayMs ?? 0,
     typed: 0,
-    total: payload.length,
+    total,
     wordIndex: 0,
     wordTotal: payload.trim().split(/\s+/).length,
     currentWord: '',
@@ -125,13 +128,14 @@ export async function startTypingSession(text: string, options: TypingStartOptio
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     update({ running: false, paused: false, countdownMs: 0, message: `Failed to start: ${message}`, error: message })
+    loadQueuedDraft()
     settleWaiters('error')
     throw error
   }
 }
 
 export async function startSavedTypingSession(): Promise<void> {
-  const text = read(KEY_LIVE_DRAFT)
+  const text = liveDraftSnapshot()
   await startTypingSession(text, {
     wpm: loadSavedWpm(),
     startDelayMs: loadSavedDelayMs(),
@@ -144,13 +148,18 @@ export async function startSavedTypingSession(): Promise<void> {
 }
 
 export async function stopTypingSession(): Promise<void> {
-  await cancelTyping()
+  // Always forward F10, even if the UI has missed a native event.
+  if (await cancelTyping()) return // Native done event finalizes progress and the queue.
+  if (!state.running) return
   update({ running: false, paused: false, countdownMs: 0, message: 'Stopped.' })
+  loadQueuedDraft()
   settleWaiters('cancelled')
 }
 
 export async function toggleTypingSessionPause(): Promise<void> {
+  if (!state.running) return
   const paused = await pauseTyping()
+  if (!state.running) return
   update({ paused, message: paused ? 'Paused — F11 to resume' : 'Resumed typing' })
 }
 
@@ -196,17 +205,7 @@ export function handleTypingDone(done: TypingDone): void {
   activeText = ''
   settleWaiters(done.reason)
 
-  try {
-    const queued = localStorage.getItem(LIVE_BUFFER_STORAGE_KEY)
-    if (queued?.trim()) {
-      localStorage.setItem(KEY_LIVE_DRAFT, queued)
-      localStorage.removeItem(LIVE_BUFFER_STORAGE_KEY)
-      window.dispatchEvent(new CustomEvent(LIVE_BUFFER_EVENT))
-      update({ message: 'Queued text is ready in Live.' })
-    }
-  } catch {
-    // The completed session is still valid if local storage is unavailable.
-  }
+  if (loadQueuedDraft()) update({ message: 'Queued text is ready in Live.' })
 }
 
 export function handleTypingError(message: string): void {

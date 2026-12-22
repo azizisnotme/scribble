@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/auth'
 import { useAppPolicy } from '@/lib/app-policy'
 import { getUiTheme, setUiTheme, type UiThemeId } from '@/lib/theme'
 import { inTauri } from '@/lib/ipc'
+import { refreshLiveDraft } from '@/lib/live-draft'
 import { createBackup, restoreBackup } from '@/lib/storage'
 import { resetOnboarding } from '@/lib/onboarding'
 
@@ -75,6 +76,7 @@ export function Settings() {
   const importBackup = async (file: File) => {
     try {
       const count = restoreBackup(JSON.parse(await file.text()))
+      refreshLiveDraft()
       setDataNote(`Restored ${count} local items. Restart Scribble to refresh every view.`)
     } catch (error) {
       setDataNote(error instanceof Error ? error.message : 'Could not import this backup.')

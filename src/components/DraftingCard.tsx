@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Send } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -23,11 +23,6 @@ export function DraftingCard({ onSendToLive, title = 'Quick draft' }: { onSendTo
   const [body, setBody] = useState(() => storageGetString(DRAFT_KEY, INITIAL_DOC))
   const lineCount = useMemo(() => Math.max(1, body.split('\n').length), [body])
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => storageSetString(DRAFT_KEY, body), 300)
-    return () => window.clearTimeout(timer)
-  }, [body])
-
   return (
     <Card className="relative flex h-full min-h-0 flex-col overflow-hidden border-border/60 bg-card">
       <div className="flex items-center justify-between border-b border-border/50 px-5 py-4">
@@ -47,7 +42,10 @@ export function DraftingCard({ onSendToLive, title = 'Quick draft' }: { onSendTo
         <textarea
           spellCheck={false}
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => {
+            setBody(e.target.value)
+            storageSetString(DRAFT_KEY, e.target.value)
+          }}
           className="min-h-[320px] flex-1 resize-none border-0 bg-transparent px-5 py-5 font-mono text-[13px] leading-[1.75] text-foreground/92 outline-none ring-0 placeholder:text-muted-foreground focus:ring-0"
           aria-label="Draft document"
         />
