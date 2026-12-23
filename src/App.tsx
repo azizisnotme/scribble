@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 
 import { version } from '../package.json'
-import { ReleaseNotice } from '@/components/ReleaseNotice'
 import { openReleasePage } from '@/lib/release-info'
 import { DeskArt } from '@/components/DeskArt'
 import { Notifications } from '@/components/Preferences'
@@ -254,7 +253,6 @@ function App() {
         <main className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background/40">
           <Header title={title} onNavigate={navigate} isAdmin={isAdmin} hidden={hiddenNav} />
           <NoticeBanner />
-          <ReleaseNotice />
           {maintenanceOn && isAdmin && (
             <p className="mx-6 mt-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-[13px] text-foreground">
               Maintenance is on. Other people see a locked screen until you turn it off in Admin.

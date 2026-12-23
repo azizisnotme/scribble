@@ -32,8 +32,19 @@ The installer bundles DM Sans for offline use. See the
 [Download the latest Windows installer](https://github.com/azizisnotme/scribble/releases/latest).
 Starting with v0.6.0, Scribble checks for updates on launch and every four hours.
 A newer signed update can install automatically after typing finishes. For manual
-releases, choose **Get update** and run the Windows installer from GitHub.
-Dismiss the reminder to hide it until the next launch.
+downloads, go to **Settings → Updates → Open GitHub releases**. Version announcements
+no longer appear above the workspace.
+
+## Reset dashboard text
+
+In **Admin → Policy → Words people see**, use **Reset** beside a field or
+**Reset all text** for all five fields. **Save all policy** applies your changes
+for everyone. **Discard changes** restores the saved values before you save.
+Clearing both welcome fields removes the dashboard welcome strip. Resetting the
+text leaves the theme lock and other settings alone.
+
+The separate **Admin → Notice** banner can be hidden for everyone by unchecking
+**Show this notice** and saving. Each device can dismiss a notice until it is republished.
 
 ## Stack
 

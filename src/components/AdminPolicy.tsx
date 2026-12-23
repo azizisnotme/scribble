@@ -1,8 +1,17 @@
+import { RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { AppPolicy } from '@/lib/app-policy'
 import { policyFromRow } from '@/lib/app-policy'
+
+const DISPLAY_FIELDS = [
+  ['dashboardKicker', 'Dashboard eyebrow', 'Today’s date'],
+  ['dashboardHeadline', 'Dashboard headline', 'Your writing desk / current typing status'],
+  ['welcomeTitle', 'Welcome title', 'No title'],
+  ['welcomeBody', 'Welcome message', 'No message'],
+  ['statusLine', 'Status bar line', 'Current app status'],
+] as const
 
 const THEMES = [
   ['', 'People choose'],
@@ -90,11 +99,23 @@ export function AdminPolicy({
   busy: boolean
   onSave: (payload: Record<string, unknown>) => void
 }) {
+  const saved = policyFromRow(controls)
   const [draft, setDraft] = useState<AppPolicy>(() => policyFromRow(controls))
 
   useEffect(() => {
     setDraft(policyFromRow(controls))
   }, [controls])
+
+  const hasCustomText = DISPLAY_FIELDS.some(([key]) => draft[key] !== '')
+  const resetText = () => setDraft((current) => {
+    const next = { ...current }
+    for (const [key] of DISPLAY_FIELDS) next[key] = ''
+    return next
+  })
+
+  const original = payloadFrom(saved)
+  const changes = Object.entries(payloadFrom(draft)).filter(([key, value]) => original[key] !== value)
+  const canSave = !disabled && !busy && changes.length > 0
 
   const setFlag = (key: keyof AppPolicy, value: boolean) => setDraft((current) => ({ ...current, [key]: value }))
   const setText = (key: keyof AppPolicy, value: string) => setDraft((current) => ({ ...current, [key]: value }))
@@ -102,7 +123,7 @@ export function AdminPolicy({
     setDraft((current) => ({ ...current, [key]: Math.max(0, Number.parseInt(value, 10) || 0) }))
 
   return (
-    <div className="space-y-4">
+    <fieldset disabled={disabled || busy} className="min-w-0 space-y-4">
       <section className="space-y-3 rounded-2xl border border-border/60 p-5">
         <h3 className="text-[15px] font-semibold">Switches</h3>
         <div className="grid gap-3 md:grid-cols-2">
@@ -180,29 +201,36 @@ export function AdminPolicy({
       </section>
 
       <section className="space-y-3 rounded-2xl border border-border/60 p-5">
-        <h3 className="text-[15px] font-semibold">Words people see</h3>
-        <div className="grid gap-3 md:grid-cols-2">
-          <label className="block text-[13px] text-muted-foreground">
-            Dashboard eyebrow
-            <input value={draft.dashboardKicker} onChange={(event) => setText('dashboardKicker', event.target.value)} className="desk-field mt-1" />
-          </label>
-          <label className="block text-[13px] text-muted-foreground">
-            Dashboard headline
-            <input value={draft.dashboardHeadline} onChange={(event) => setText('dashboardHeadline', event.target.value)} className="desk-field mt-1" />
-          </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-[15px] font-semibold">Words people see</h3>
+          <Button type="button" size="sm" variant="outline" className="rounded-xl" disabled={!hasCustomText} onClick={resetText}>
+            <RotateCcw aria-hidden="true" /> Reset all text
+          </Button>
         </div>
-        <label className="block text-[13px] text-muted-foreground">
-          Welcome title
-          <input value={draft.welcomeTitle} onChange={(event) => setText('welcomeTitle', event.target.value)} className="desk-field mt-1" />
-        </label>
-        <label className="block text-[13px] text-muted-foreground">
-          Welcome message
-          <textarea value={draft.welcomeBody} onChange={(event) => setText('welcomeBody', event.target.value)} className="desk-field mt-1 min-h-20" />
-        </label>
-        <label className="block text-[13px] text-muted-foreground">
-          Status bar line
-          <input value={draft.statusLine} onChange={(event) => setText('statusLine', event.target.value)} placeholder="Shown along the bottom when Scribble is idle" className="desk-field mt-1" />
-        </label>
+        <p className="text-xs text-muted-foreground">
+          Blank fields use Scribble’s defaults. Clear both welcome fields to hide the banner. Save to apply changes for everyone.
+        </p>
+        <div className="grid gap-3 md:grid-cols-2">
+          {DISPLAY_FIELDS.map(([key, label, placeholder]) => {
+            const Field = key === 'welcomeBody' ? 'textarea' : 'input'
+            return (
+              <div key={key} className={key === 'dashboardKicker' || key === 'dashboardHeadline' ? '' : 'md:col-span-2'}>
+                <div className="mb-1 flex min-h-7 items-center justify-between gap-2">
+                  <label htmlFor={key} className="text-[13px] text-muted-foreground">{label}</label>
+                  {draft[key] !== '' && (
+                    <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-primary"
+                      aria-label={`Reset ${label}`} onClick={() => setText(key, '')}>
+                      Reset
+                    </Button>
+                  )}
+                </div>
+                <Field id={key} value={draft[key]} placeholder={placeholder}
+                  onChange={(event) => setText(key, event.target.value)}
+                  className={key === 'welcomeBody' ? 'desk-field min-h-20' : 'desk-field'} />
+              </div>
+            )
+          })}
+        </div>
         <label className="block text-[13px] text-muted-foreground">
           Locked theme
           <select value={draft.lockTheme} onChange={(event) => setText('lockTheme', event.target.value)} className="desk-field mt-1">
@@ -215,9 +243,21 @@ export function AdminPolicy({
         </label>
       </section>
 
-      <Button type="button" className="rounded-xl" disabled={disabled || busy} onClick={() => onSave(payloadFrom(draft))}>
-        Save all policy
-      </Button>
-    </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {/* admin_save_policy clears an omitted theme, so always include the selected lock. */}
+        <Button type="button" className="rounded-xl" disabled={!canSave}
+          onClick={() => onSave({ ...Object.fromEntries(changes), lock_theme: draft.lockTheme })}>
+          {busy ? 'Saving…' : 'Save all policy'}
+        </Button>
+        {changes.length > 0 && (
+          <>
+            <Button type="button" variant="ghost" onClick={() => setDraft(saved)}>Discard changes</Button>
+            <span role="status" className="text-xs text-muted-foreground">
+              {changes.length} unsaved {changes.length === 1 ? 'change' : 'changes'}
+            </span>
+          </>
+        )}
+      </div>
+    </fieldset>
   )
 }

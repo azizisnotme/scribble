@@ -449,7 +449,7 @@ export function Admin() {
           <Card className="space-y-3 border-border/60 p-5">
             <h3 className="text-[15px] font-semibold">App notice</h3>
             <p className="text-[13px] text-muted-foreground">
-              Check “Show this notice”, then save. A bar appears under the title at the top of Scribble for everyone, including you.
+              Uncheck “Show this notice” and save to hide it for everyone. To remove the dashboard welcome message, go to Policy → Words people see.
             </p>
             <input value={noticeTitle} onChange={(event) => setNoticeTitle(event.target.value)} placeholder="Title" className="desk-field" />
             <textarea value={noticeBody} onChange={(event) => setNoticeBody(event.target.value)} placeholder="Message" className="desk-field min-h-28" />
@@ -471,7 +471,7 @@ export function Admin() {
         ) : panel === 'controls' ? (
           <AdminPolicy
             controls={desk?.controls as Record<string, unknown> | undefined}
-            disabled={needsSql}
+            disabled={needsSql || loading || !desk?.controls}
             busy={busyId === 'policy'}
             onSave={(payload) => void run('policy', () => supabase!.rpc('admin_save_policy', { payload }))}
           />

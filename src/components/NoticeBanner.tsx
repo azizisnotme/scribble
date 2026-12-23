@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
-import { versionIsOlder } from '@/lib/version'
-import { useAvailableVersion } from '@/lib/release-info'
-import { version } from '../../package.json'
-import { Megaphone } from 'lucide-react'
+import { storageGetString, storageSetString } from '@/lib/storage'
+import { Megaphone, X } from 'lucide-react'
 
 import { LIVE_EVENT } from '@/lib/live-events'
 import { supabase } from '@/lib/supabase'
@@ -12,12 +10,15 @@ interface Notice {
   body: string
   active: boolean
   tone?: string
+  updated_at: string
 }
 
 export const NOTICE_CHANGED_EVENT = 'scribble:notice-changed'
 
+const dismissedKey = 'scribble_dismissed_notice'
+
 export function NoticeBanner() {
-  const latest = useAvailableVersion()
+  const [dismissed, setDismissed] = useState(() => storageGetString(dismissedKey))
   const [notice, setNotice] = useState<Notice | null>(null)
 
   useEffect(() => {
@@ -27,7 +28,7 @@ export function NoticeBanner() {
     const load = () => {
       void client
         .from('announcements')
-        .select('title,body,active,tone')
+        .select('title,body,active,tone,updated_at')
         .eq('id', 1)
         .maybeSingle()
         .then(({ data, error }) => {
@@ -56,18 +57,24 @@ export function NoticeBanner() {
     }
   }, [])
 
-  if (!notice) return null
-  // Older builds receive the release announcement through the existing admin channel.
-  const release = notice.title?.match(/^Scribble v(\d+\.\d+\.\d+) is available$/)?.[1]
-  if (release && (!versionIsOlder(version, release) || latest === release)) return null
+  if (!notice || notice.updated_at === dismissed) return null
+  // Legacy update notices belong in Settings with the release check.
+  if (/^Scribble v\d+\.\d+\.\d+ is available$/i.test(notice.title?.trim())) return null
 
   return (
     <div className={notice.tone === 'warning' ? 'mx-6 mt-3 flex items-start gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3' : 'mx-6 mt-3 flex items-start gap-3 rounded-2xl border border-primary/30 bg-primary/10 px-4 py-3'}>
       <Megaphone className={notice.tone === 'warning' ? 'mt-0.5 h-4 w-4 shrink-0 text-destructive' : 'mt-0.5 h-4 w-4 shrink-0 text-primary'} />
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         {notice.title && <p className="text-[13px] font-semibold text-foreground">{notice.title}</p>}
         <p className="text-[13px] leading-relaxed text-muted-foreground">{notice.body}</p>
       </div>
+      <button type="button" aria-label="Dismiss announcement" className="shrink-0 rounded p-1 hover:bg-secondary"
+        onClick={() => {
+          setDismissed(notice.updated_at)
+          storageSetString(dismissedKey, notice.updated_at)
+        }}>
+        <X className="size-4" />
+      </button>
     </div>
   )
 }
