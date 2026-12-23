@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Bot, ChevronLeft, ChevronRight, Image, Keyboard, Sparkles } from 'lucide-react'
 
 import type { NavId } from '@/components/Sidebar'
+import { DeskArt } from './DeskArt'
 import { ScribbleMarkBadge } from '@/components/ScribbleMark'
 import { Button } from '@/components/ui/button'
 import { completeOnboarding } from '@/lib/onboarding'
@@ -45,7 +46,7 @@ export function Onboarding({ onClose, onNavigate }: { onClose: () => void; onNav
         role="dialog"
         aria-modal="true"
         aria-labelledby="onboarding-title"
-        className="app-window w-full max-w-lg rounded-[1.6rem] p-6"
+        className="surface max-h-[92vh] w-full max-w-lg overflow-auto rounded-[1.6rem] border border-border bg-card p-6"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -58,10 +59,10 @@ export function Onboarding({ onClose, onNavigate }: { onClose: () => void; onNav
             Skip
           </Button>
         </div>
-        <div className="py-9 text-center">
-          <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-primary/15 text-primary">
+        <div className="py-6 text-center">
+          {step === 0 ? <div className="mx-auto h-[min(20vh,128px)]"><DeskArt /></div> : <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-primary/15 text-primary">
             <current.Icon className="h-8 w-8" />
-          </span>
+          </span>}
           <h2 id="onboarding-title" className="font-display mt-5 text-3xl tracking-tight text-foreground">
             {current.title}
           </h2>

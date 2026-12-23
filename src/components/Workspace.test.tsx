@@ -2,8 +2,12 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Live } from '@/views/Live'
-import { selectDestination } from '@/lib/typing-session'
+import { handleTypingDone, handleTypingProgress, selectDestination } from '@/lib/typing-session'
 import { setPlayer } from '@/lib/preferences'
+import { Dashboard } from '@/views/Dashboard'
+import { getUiTheme, initUiTheme } from '@/lib/theme'
+import { setLiveDraft } from '@/lib/live-draft'
+import { ThemeMenu } from './ThemePicker'
 import { Header } from './Header'
 import { Scribbles } from '@/views/Scribbles'
 import { Templates } from '@/views/Templates'
@@ -21,7 +25,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 }))
 vi.mock('@/lib/typing-engine', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/typing-engine')>(),
-  cancelTyping: vi.fn(), pauseTyping: vi.fn(),
+  startTyping: vi.fn(), cancelTyping: vi.fn(), pauseTyping: vi.fn(),
 }))
 
 describe('workspace navigation and controls', () => {
@@ -95,9 +99,73 @@ describe('workspace navigation and controls', () => {
     expect(host.querySelector('textarea')?.value).toBe('Hi')
   })
 
+  it('starts in Studio and restores the chosen palette and accent', async () => {
+    initUiTheme()
+    expect(getUiTheme()).toBe('studio')
+    expect(document.documentElement.dataset.uiTheme).toBe('studio')
+    await act(async () => root.render(<ThemeMenu />))
+    setupDialog()
+    await click('[aria-label="Appearance"]')
+    const light = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.includes('Classic Light'))!
+    await act(async () => light.click())
+    await click('[aria-label="Mint"]')
+    initUiTheme()
+    expect(getUiTheme()).toBe('classic_light')
+    expect(document.documentElement.style.colorScheme).toBe('light')
+    expect(document.documentElement.style.getPropertyValue('--primary')).toMatch(/^154 /)
+    await click('[aria-label="Close appearance"]')
+    expect(host.querySelector('dialog')?.open).toBe(false)
+    localStorage.clear()
+    initUiTheme()
+  })
+
+  it('pastes once into a blank workspace without taking paste from a field or overwriting a draft', async () => {
+    setLiveDraft('')
+    await act(async () => root.render(<Live onStatus={vi.fn()} />))
+    const editor = host.querySelector('textarea')!
+    const paste = (target: Element, value: string) => act(async () => {
+      const event = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', { value: { getData: () => value } })
+      target.dispatchEvent(event)
+    })
+    await paste(host.querySelector('#speed-input')!, '150')
+    expect(editor.value).toBe('')
+    await paste(host, 'First passage')
+    expect(editor.value).toBe('First passage')
+    expect(document.activeElement).toBe(editor)
+    await paste(host, 'Unexpected replacement')
+    expect(editor.value).toBe('First passage')
+    await click('[aria-label="Draft options"]')
+    await click('[aria-label="Clear draft"]')
+    expect(editor.value).toBe('')
+  })
+
+  it('updates the displayed and saved speed from a one-click preset', async () => {
+    selectDestination({mode:'standard', hwnd:0})
+    await act(async () => root.render(<Live onStatus={vi.fn()} />))
+    await click('.control-speed > button')
+    await click('[title="500 WPM"]')
+    expect(host.querySelector<HTMLInputElement>('#speed-input')!.value).toBe('500')
+    expect(host.querySelector('footer')?.textContent).toContain('500 WPM')
+    expect(localStorage.getItem('scribble_live_wpm')).toBe('500')
+  })
+
+  it('opens the selected recent scribble and respects a hidden library', async () => {
+    saveNotes([{id: 'recent', title:'Recently edited', body: 'A sentence', updated: '2026-01-02'}])
+    const navigate = vi.fn()
+    await act(async () => root.render(<Dashboard onNavigate={navigate} onSendToLive={vi.fn()} hidden={['scribbles']} />))
+    expect(host.textContent).not.toContain('Recently edited')
+    await act(async () => root.render(<Dashboard onNavigate={navigate} onSendToLive={vi.fn()} />))
+    await click('button[title="Recently edited"]')
+    expect(navigate).toHaveBeenCalledWith('scribbles')
+    await act(async () => root.render(<Scribbles onSendToLive={vi.fn()} />))
+    expect(host.querySelector('textarea')?.value).toBe('A sentence')
+  })
+
   it('keeps the destination while changing focus mode and remembers editor size', async () => {
     selectDestination({ mode: 'standard', hwnd: 0 })
     await act(async () => root.render(<Live onStatus={vi.fn()} />))
+    await click('[aria-label="Draft options"]')
     await click('[aria-label="Increase text size"]')
     expect(host.querySelector('textarea')?.style.fontSize).toBe('18px')
     expect(localStorage.getItem('scribble_editor_size')).toBe('18')
@@ -105,14 +173,56 @@ describe('workspace navigation and controls', () => {
     expect(host.querySelector('.live-options')?.classList.contains('hidden')).toBe(true)
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})) })
     expect(host.querySelector('.live-options')?.classList.contains('hidden')).toBe(false)
-    expect(host.querySelector('footer')?.textContent).toContain('Focused window after countdown')
+    expect(host.querySelector('.control-target > button')?.getAttribute('title')).toContain('Focused window after countdown')
+  })
+
+  it('uses the first Escape for the open panel before exiting Focus mode', async () => {
+    await act(async () => root.render(<Live onStatus={vi.fn()} />))
+    const escape = () => act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+    })
+    await click('[aria-label="Focus mode"]')
+    expect(document.activeElement).toBe(host.querySelector('textarea'))
+    await click('[aria-label="Draft options"]')
+    const button = host.querySelector('[aria-label="Draft options"]')!
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    await escape()
+    expect(document.activeElement).toBe(button)
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(host.querySelector('.is-focused')).not.toBeNull()
+    await escape()
+    expect(host.querySelector('.is-focused')).toBeNull()
+  })
+
+  it('closes other controls when moving between panels and restores focus after a countdown choice', async () => {
+    await act(async () => root.render(<Live onStatus={vi.fn()} />))
+    const visible = () => host.querySelectorAll('.control-panel:not([hidden])')
+    expect(visible()).toHaveLength(0)
+    await click('.control-target > button')
+    expect(visible()).toHaveLength(1)
+    const trigger = host.querySelector<HTMLButtonElement>('.control-delay > button')!
+    await act(async () => trigger.focus())
+    await click('.control-delay > button')
+    expect(visible()).toHaveLength(1)
+    const five = Array.from(host.querySelectorAll<HTMLButtonElement>('.delay-grid button')).find(b => b.textContent === '5s')!
+    await act(async () => { five.focus(); five.click() })
+    expect(trigger.textContent).toContain('5s')
+    expect(document.activeElement).toBe(trigger)
+    expect(visible()).toHaveLength(0)
+    expect(localStorage.getItem('scribble_live_delay_ms')).toBe('5000')
+    await click('.control-speed > button')
+    await act(async () => {
+      host.querySelector('textarea')!.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    })
+    expect(visible()).toHaveLength(0)
   })
 
   it('leaves background player display optional when standard mode has it enabled', async () => {
     selectDestination({mode:'standard', hwnd:0})
     setPlayer('top-left', false)
     await act(async () => root.render(<Live onStatus={vi.fn()} />))
-    const player = () => host.querySelector<HTMLInputElement>('.live-options > label input')!
+    await click('.control-options > button')
+    const player = () => host.querySelector<HTMLInputElement>('.live-options .player-switch')!
     expect(player().checked).toBe(true)
     await act(async () => selectDestination({ mode:'background' }))
     expect(player().checked).toBe(false)
@@ -120,6 +230,40 @@ describe('workspace navigation and controls', () => {
     expect(player().checked).toBe(true)
     expect(JSON.parse(localStorage.getItem('scribble_controls')!)).toMatchObject({corner:'top-left', backgroundPlayer:true})
     await act(async () => { setPlayer('off', false); selectDestination({mode:'standard', hwnd:0}) })
+  })
+
+  it('replaces the settings bar with progress and pause and stop buttons during a run', async () => {
+    selectDestination({ mode: 'standard', hwnd: 0 })
+    setLiveDraft('one two!')
+    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
+    try {
+      await act(async () => root.render(<Live onStatus={vi.fn()} />))
+      await click('.start-run')
+      await act(async () => handleTypingProgress({
+        total: 8, typed: 4, wordIndex: 1, wordTotal: 2, currentWord: 'two!', repairs: 0, paused: false,
+      }))
+      const bar = host.querySelector('footer')!
+      expect(bar.querySelector('.live-options.hidden')).not.toBeNull()
+      expect(bar.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('50')
+      expect(bar.textContent).toContain('two!')
+      const runButton = (label: string) => Array.from(bar.querySelectorAll('button')).find(b => b.textContent?.includes(label))!
+      vi.mocked(pauseTyping).mockResolvedValueOnce(true)
+      await act(async () => runButton('Pause').click())
+      expect(runButton('Resume')).toBeDefined()
+      expect(pauseTyping).toHaveBeenCalledOnce()
+      await act(async () => runButton('Stop').click())
+      expect(cancelTyping).toHaveBeenCalledOnce()
+    } finally {
+      await act(async () => {
+        handleTypingDone({ reason: 'cancelled', total: 4, repairs: 0 })
+        setLiveDraft('')
+      })
+      if (scroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scroll)
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    }
+    expect(host.querySelector('.live-options.hidden')).toBeNull()
+    expect(host.querySelector('.start-run')).not.toBeNull()
   })
 
   it('uses character progress for a long word and forwards mini-player controls', async () => {

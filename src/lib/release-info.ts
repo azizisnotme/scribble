@@ -42,8 +42,8 @@ export async function checkReleasePage() {
   }
 }
 
-export async function openReleasePage(installed = false) {
-  const url = installed ? 'https://github.com/azizisnotme/scribble/releases/tag/v' + version : releasePage
+export async function openReleasePage() {
+  const url = releasePage
   try {
     await open(url)
   } catch {

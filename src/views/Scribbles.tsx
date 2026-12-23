@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CopyPlus, Download, FilePlus2, Search, Send, Trash2 } from 'lucide-react'
 
+import { NotebookArt } from '@/components/NotebookArt'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { loadNotes, saveNotes, selectNote, useSelectedNote, type Note } from '@/lib/notes'
@@ -76,11 +77,11 @@ export function Scribbles({ onSendToLive }: { onSendToLive: (text: string) => vo
   }
 
   return (
-    <div className="grid h-full min-h-0 gap-4 p-5 grid-cols-[clamp(180px,21vw,275px)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
+    <div className="grid h-full min-h-0 gap-4 px-[var(--gutter)] pb-5 grid-cols-[clamp(180px,21vw,275px)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
       <Card className="flex max-h-full flex-col overflow-hidden border-border/60 p-3">
         <div className="mb-3 flex items-center justify-between gap-2 px-1">
-          <span className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">Library</span>
-          <Button type="button" size="sm" variant="secondary" className="h-8 rounded-lg gap-1 px-2 text-[12px]" onClick={addNote}>
+          <span className="text-[13px] font-semibold text-foreground">Library · {notes.length}</span>
+          <Button type="button" size="sm" className="h-8 rounded-lg gap-1 px-2 text-[12px]" onClick={addNote}>
             <FilePlus2 className="h-3.5 w-3.5" strokeWidth={2} />
             New
           </Button>
@@ -118,8 +119,9 @@ export function Scribbles({ onSendToLive }: { onSendToLive: (text: string) => vo
                   : 'border-transparent bg-secondary/40 text-muted-foreground hover:bg-secondary/70 hover:text-foreground'
               }`}
             >
-              <span className="w-full truncate text-left font-medium">{n.title || 'Untitled'}</span>
-              <span className="w-full truncate text-left text-[11px] opacity-80">{new Date(n.updated).toLocaleString()}</span>
+              <span className="w-full truncate text-left text-sm font-semibold text-foreground">{n.title || 'Untitled'}</span>
+              <span className="mt-1 w-full truncate text-left text-xs text-muted-foreground">{n.body.trim().slice(0, 80) || 'Empty scribble'}</span>
+              <span className="mt-1.5 w-full truncate text-left text-[11px] opacity-80">{new Date(n.updated).toLocaleDateString()}</span>
             </button>
           ))}
         </div>
@@ -128,41 +130,40 @@ export function Scribbles({ onSendToLive }: { onSendToLive: (text: string) => vo
       <Card className="flex min-h-0 min-w-0 flex-col overflow-auto">
         {active ? (
           <>
-            <div className="flex flex-wrap items-center gap-2 border-b border-border/50 px-5 py-4">
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-border/80 px-4 py-3">
               <input
                 aria-label="Scribble title"
                 value={active.title}
                 onChange={(e) => updateActive({ title: e.target.value })}
-                className="w-full rounded-xl border border-border/60 bg-secondary/30 px-3 py-2 text-[15px] font-semibold text-foreground outline-none focus:ring-2 focus:ring-primary/35"
+                placeholder="Untitled scribble" className="mb-1 w-full rounded-md bg-transparent px-1 py-1 text-xl font-bold tracking-tight text-foreground"
               />
-              <Button type="button" variant="secondary" size="sm" className="rounded-xl gap-1" onClick={duplicateActive}>
+              <Button type="button" variant="ghost" size="sm" className="gap-1.5 px-2 text-muted-foreground" onClick={duplicateActive}>
                 <CopyPlus className="h-3.5 w-3.5" />
                 Duplicate
               </Button>
-              <Button type="button" variant="outline" size="sm" className="rounded-xl gap-1" onClick={exportActive}>
+              <Button type="button" variant="ghost" size="sm" className="gap-1.5 px-2 text-muted-foreground" onClick={exportActive}>
                 <Download className="h-3.5 w-3.5" />
                 Export
               </Button>
               <Button
                 type="button"
                 size="sm"
-                className="rounded-xl gap-1"
+                className="ml-auto gap-1.5"
                 disabled={!active.body.trim()}
                 onClick={() => onSendToLive(active.body)}
               >
                 <Send className="h-3.5 w-3.5" />
                 Send to Live
               </Button>
-              <Button type="button" variant="destructive" size="sm" className="rounded-xl gap-1" onClick={deleteActive}>
+              <Button type="button" variant="ghost" size="icon" title="Delete scribble" aria-label="Delete scribble" className="text-muted-foreground hover:text-destructive" onClick={deleteActive}>
                 <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
-                Delete
               </Button>
             </div>
             <textarea
               aria-label="Scribble text"
               value={active.body}
               onChange={(e) => updateActive({ body: e.target.value })}
-              placeholder="Write freely — stored locally in the Scribble desktop app."
+              placeholder="Start writing here…"
               className="min-h-32 flex-1 resize-none border-0 bg-transparent px-5 py-4 text-[16px] leading-[1.8] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"
             />
             <div className="flex justify-between border-t border-border px-5 py-3 text-xs text-muted-foreground">
@@ -171,8 +172,8 @@ export function Scribbles({ onSendToLive }: { onSendToLive: (text: string) => vo
             </div>
           </>
         ) : (
-          <div className="grid flex-1 place-items-center p-8 text-center text-[13px] text-muted-foreground">
-            <div><FilePlus2 className="mx-auto mb-4 size-8 text-primary" />
+          <div className="grid flex-1 place-items-center p-5 text-center text-[13px] text-muted-foreground">
+            <div><div className="mx-auto mb-3 h-[min(23vh,165px)]"><NotebookArt /></div>
               <h2 className="font-display text-2xl text-foreground">Your first scribble</h2>
               <p className="mb-5 mt-2">Save a passage here and send it to Live whenever you need it.</p>
               <Button onClick={addNote}>New scribble</Button>

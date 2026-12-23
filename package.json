@@ -1,7 +1,7 @@
 {
   "name": "scribble",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.1",
   "type": "module",
   "description": "Scribble — native desktop typing assistant (Tauri + Rust + React).",
   "scripts": {
@@ -19,6 +19,7 @@
     "release:school:installer": "powershell -ExecutionPolicy Bypass -File scripts/package-school.ps1 -WithInstaller"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
     "@mlc-ai/web-llm": "^0.2.83",
     "@radix-ui/react-dropdown-menu": "^2.1.16",
     "@radix-ui/react-select": "^2.2.6",

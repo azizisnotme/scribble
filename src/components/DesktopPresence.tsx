@@ -36,10 +36,16 @@ export function DesktopPresence({ onOpenLive }: { onOpenLive: () => void }) {
     return () => stop()
   }, [])
 
-  if (!offer) return null
+  useEffect(() => {
+    if (!offer) return
+    const timer = window.setTimeout(() => setOffer(null), 12000)
+    return () => window.clearTimeout(timer)
+  }, [offer])
+
+  if (!offer || running || !policy.clipboardOn) return null
 
   return (
-    <div className="pointer-events-none absolute bottom-16 right-5 z-40 w-[min(22rem,calc(100vw-2rem))]">
+    <div className="clipboard-offer pointer-events-none absolute bottom-20 right-5 z-40 w-[min(22rem,calc(100vw-2rem))]">
       <div className="pointer-events-auto rounded-2xl border border-primary/30 bg-card/95 p-4 shadow-2xl">
         <p className="text-[12px] font-semibold text-foreground">Copied text is ready</p>
         <p className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-muted-foreground">{offer.preview}</p>

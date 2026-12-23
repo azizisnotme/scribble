@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 export function ScribbleMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={cn('h-5 w-5', className)} aria-hidden>
-      <path d="M4 20C9 10 27 1 24 8S-1 31 10 27c6-2 14-14 13-10s-7 11 5 4" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5 16C15 3 27 2 20 10L9 22C4 28 10 29 16 23L22 17C27 12 26 16 24 20Q20 28 29 22" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
@@ -12,7 +12,7 @@ export function ScribbleMarkBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        'grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-primary text-primary-foreground shadow-sm',
+        'brand-mark grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground',
         className,
       )}
     >

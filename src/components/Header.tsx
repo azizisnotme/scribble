@@ -3,6 +3,7 @@ import { ArrowUpRight, CornerDownLeft, NotebookPen, Search, Settings, X } from '
 import { NAV, type NavId } from '@/components/Sidebar'
 import { loadNotes, selectNote, type Note } from '@/lib/notes'
 import { LiveShortcutsMenu } from '@/components/LiveShortcutsMenu'
+import { ThemeMenu } from './ThemePicker'
 import { cn } from '@/lib/utils'
 
 interface HeaderProps {
@@ -60,11 +61,11 @@ export function Header({ title, onNavigate, isAdmin, hidden }: HeaderProps) {
     if (dialog.current?.open) document.getElementById('result-' + index)?.scrollIntoView?.({block:'nearest'})
   }, [index, query])
 
-  return <header className="flex h-[62px] shrink-0 items-center gap-4 border-b border-border/75 px-5">
-    <h1 className="min-w-0 flex-1 truncate text-[18px] font-semibold tracking-tight">{title}</h1>
+  return <header className="workspace-head flex shrink-0 items-center gap-3">
+    <h1 className="min-w-0 flex-1 truncate text-[23px] font-bold tracking-[-.04em]">{title}</h1>
     <button onClick={open} aria-label="Search pages and scribbles" aria-keyshortcuts="Control+k"
-      className="flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs text-muted-foreground hover:border-primary/60 hover:text-foreground">
-      <Search className="size-4" /> <span className="hidden min-[930px]:inline">Search Scribble</span><kbd className="keycap ml-1">Ctrl K</kbd>
+      className="flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-[13px] text-muted-foreground hover:border-primary/60 hover:text-foreground">
+      <Search className="size-4" /> <span className="hidden min-[930px]:inline min-[1080px]:w-27 text-left">Search Scribble</span><kbd className="ml-2 text-[11px] text-muted-foreground">Ctrl K</kbd>
     </button>
     <LiveShortcutsMenu />
     <dialog ref={dialog} aria-label="Search Scribble" onClose={() => setNotes([])}
@@ -98,5 +99,6 @@ export function Header({ title, onNavigate, isAdmin, hidden }: HeaderProps) {
       </div>
       <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">↑ ↓ Navigate · Enter Open · Esc Close</p>
     </dialog>
+    {title !== 'Settings' && <ThemeMenu />}
   </header>
 }

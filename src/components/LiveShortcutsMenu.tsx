@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Keyboard, ChevronDown } from 'lucide-react'
+import { Keyboard } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
@@ -29,11 +29,9 @@ export function LiveShortcutsMenu({ className }: { className?: string }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-9 items-center gap-2 rounded-xl border border-border/60 bg-secondary/50 px-3 text-[12px] font-semibold text-foreground shadow-sm hover:bg-secondary"
+        title="Keyboard shortcuts" aria-label="Keyboard shortcuts" className="head-tool shortcut-button"
       >
-        <Keyboard className="h-4 w-4 text-primary" strokeWidth={2} />
-        Shortcuts
-        <ChevronDown className={cn('h-3.5 w-3.5 opacity-60 transition-transform', open && 'rotate-180')} />
+        <Keyboard className="size-[19px]" strokeWidth={1.85} />
       </button>
 
       {open && (

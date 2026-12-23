@@ -7,6 +7,26 @@ elsewhere. Dedicated Word and Google Docs modes write to an existing
 document while you use another app. Image recognition, document imports, drafts and recovery run
 locally. Sign-in requires an approved Google account.
 
+## Using the workspace
+
+- Open **Appearance** in the header to choose a theme and accent. Studio is
+  the default for new installs. Scribble keeps your existing color preferences.
+- Use **Ctrl+K** to find a page or saved scribble. The dashboard also opens
+  your three most recently edited scribbles.
+- In **Live typing**, paste into a blank draft with **Ctrl+V**, start writing,
+  or import TXT, DOCX and PDF documents. Use the bar below the editor to select
+  your destination, typing speed and countdown. The sliders button opens typing
+  behavior and mini-player settings.
+- **Draft options** (the three dots) includes text size, copy and clear. Focus
+  mode hides navigation. **Esc** closes the current panel first, then exits
+  Focus mode. Animations respect the system reduced motion setting.
+- Pick **Slow**, **Normal** or **Turbo** for 80, 220 or 500 WPM. **More**
+  opens the full preset list. The number field sets an exact speed within
+  the workspace limits.
+
+The installer bundles DM Sans for offline use. See the
+[font license](public/DM-Sans-LICENSE.txt).
+
 ## Getting updates
 
 [Download the latest Windows installer](https://github.com/azizisnotme/scribble/releases/latest).

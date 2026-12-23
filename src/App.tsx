@@ -47,7 +47,7 @@ function loadLastView(): NavId {
 
 function titleForView(view: NavId): string {
   if (view === 'settings') return 'Settings'
-  if (view === 'ocr') return 'Extract Text from Picture'
+  if (view === 'ocr') return 'Extract text'
   return NAV.find((n) => n.id === view)?.label ?? 'Dashboard'
 }
 
@@ -55,7 +55,7 @@ function App() {
   const [view, setView] = useState<NavId>(loadLastView)
   const [showOnboarding, setShowOnboarding] = useState(() => !hasCompletedOnboarding())
   const [statusMsg, setStatusMsg] = useState('Ready')
-  const { isAdmin, gate, signOut, user, loading: authLoading, signInWithGoogle, actionLoading, error: authError } = useAuth()
+  const { profile, isAdmin, gate, signOut, user, loading: authLoading, signInWithGoogle, actionLoading, error: authError } = useAuth()
   const [appLock, setAppLock] = useState<AppLock>(() => cachedBan() ?? { banned: false, reason: '' })
   const [lockChecked, setLockChecked] = useState(() => cachedBan()?.banned === true)
   const [updateLabel, setUpdateLabel] = useState<string | null>(null)
@@ -196,9 +196,8 @@ function App() {
     return (
       <div className="app-atmosphere flex h-dvh items-center justify-center p-8">
         <div className="desk-banner w-full max-w-lg rounded-[24px] px-10 pb-10 pt-4 text-center shadow-xl">
-          <div className="mx-auto h-[min(28vh,200px)]"><DeskArt /></div>
-          <p className="eyebrow">Scribble</p>
-          <h1 className="font-display mt-3 text-[36px] leading-none text-foreground">Welcome to your desk</h1>
+          <div className="mx-auto h-[min(25vh,175px)]"><DeskArt /></div>
+          <h1 className="font-display mt-3 text-[36px] leading-none text-foreground">Welcome to Scribble</h1>
           <p className="mt-4 text-[14px] leading-relaxed text-muted-foreground">
             Sign in with your approved Google account to open your writing workspace.
           </p>
@@ -251,7 +250,7 @@ function App() {
       {showOnboarding && policy.onboardingOn && <Onboarding onClose={() => setShowOnboarding(false)} onNavigate={navigate} />}
     <div className="app-atmosphere flex h-dvh min-h-0 w-screen overflow-hidden">
       <div className="app-window flex h-full min-h-0 w-full overflow-hidden">
-        <Sidebar active={activeView} onChange={navigate} isAdmin={isAdmin} hidden={hiddenNav} />
+        <Sidebar displayName={profile?.display_name || user.user_metadata?.full_name} active={activeView} onChange={navigate} isAdmin={isAdmin} hidden={hiddenNav} />
         <main className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background/40">
           <Header title={title} onNavigate={navigate} isAdmin={isAdmin} hidden={hiddenNav} />
           <NoticeBanner />

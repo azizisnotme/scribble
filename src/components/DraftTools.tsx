@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ArrowUp, ArrowDown, FileUp, History, ListPlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { clearHistory, discardRecovery, editQueued, liveDraftSnapshot, loadQueuedDraft, queueLiveDraft, readRecovery, moveQueued, removeQueued, restoreEntry, setLiveDraft, useHistory, useQueue } from '@/lib/live-draft'
@@ -6,7 +6,7 @@ import { LIVE_DELAY_PRESETS, clampWpm } from '@/lib/live-speed'
 import { toast } from '@/lib/preferences'
 import { typingSessionSnapshot } from '@/lib/typing-session'
 
-export function DraftTools({ running }: { running: boolean }) {
+export function DraftTools({ running, importButton }: { running: boolean; importButton?: RefObject<HTMLButtonElement | null> }) {
   const queue = useQueue()
   const history = useHistory()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -36,8 +36,8 @@ export function DraftTools({ running }: { running: boolean }) {
       if (files.length) void read(files)
       e.target.value = ''
     }} />
-    <Button size="sm" variant="ghost" disabled={busy} title="Import TXT, DOCX or PDF. Multiple files join the queue." aria-label="Import documents" onClick={() => { queueImport.current = false; picker.current?.click() }}>
-      <FileUp /> <span className="hidden @[900px]:inline">{busy ? 'Reading…' : 'Import'}</span>
+    <Button ref={importButton} size="sm" variant="ghost" disabled={busy} title="Import TXT, DOCX or PDF. Multiple files join the queue." aria-label="Import documents" onClick={() => { queueImport.current = false; picker.current?.click() }}>
+      <FileUp /> <span className="tool-label">{busy ? 'Reading…' : 'Import'}</span>
     </Button>
     <Button size="sm" variant="ghost" onClick={() => { setTab('Queue'); dialog.current?.showModal() }}>
       <ListPlus /> Queue {queue.length || ''}

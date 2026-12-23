@@ -8,14 +8,15 @@ import {
   Settings,
   Sparkles,
   UserRound,
-  Activity,
+  Keyboard,
+  ChevronsUpDown,
   ShieldCheck,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react'
 
 import { ScribbleMarkBadge } from '@/components/ScribbleMark'
-import { cn } from '@/lib/utils'
+import { useTypingRunning } from '@/lib/typing-session'
 
 export type NavId =
   | 'dashboard'
@@ -39,7 +40,7 @@ interface NavItem {
 
 export const NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', Icon: LayoutGrid },
-  { id: 'live', label: 'Live typing', Icon: Activity },
+  { id: 'live', label: 'Live typing', Icon: Keyboard },
   { id: 'scribbles', label: 'My Scribbles', Icon: PencilLine },
   { id: 'templates', label: 'Templates', Icon: FileText },
   { id: 'ocr', label: 'Extract Text', Icon: ScanText },
@@ -52,17 +53,18 @@ export const NAV: NavItem[] = [
 const GROUPS: { label: string; ids: NavId[] }[] = [
   { label: 'Workspace', ids: ['dashboard', 'live', 'scribble-ai'] },
   { label: 'Library', ids: ['scribbles', 'templates', 'ocr'] },
-  { label: 'Manage', ids: ['analytics', 'account', 'admin'] },
+  { label: 'Insights', ids: ['analytics', 'admin'] },
 ]
 
 interface SidebarProps {
+  displayName?: string
   active: NavId
   onChange: (id: NavId) => void
   isAdmin: boolean
   hidden?: NavId[]
 }
 
-export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps) {
+export function Sidebar({ displayName, active, onChange, isAdmin, hidden = [] }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('scribble_sidebar_collapsed') === '1')
 
   const toggleCollapsed = () => {
@@ -72,29 +74,19 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
     })
   }
 
+  const running = useTypingRunning()
+  const name = typeof displayName === 'string' ? displayName.trim() : ''
+  const initials = name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
+
   const itemsById = new Map(NAV.map((item) => [item.id, item]))
 
   return (
-    <aside
-      className={cn(
-        'flex h-full shrink-0 flex-col border-r border-border/80 bg-sidebar transition-[width]',
-        collapsed ? 'w-[68px]' : 'w-[68px] min-[980px]:w-[208px]',
-      )}
-    >
-      <div
-        className={cn(
-          'flex h-[76px] shrink-0 items-center gap-3',
-          collapsed ? 'justify-center px-3' : 'justify-center px-3 min-[980px]:justify-start min-[980px]:px-5',
-        )}
-      >
+    <aside aria-label="Workspace" data-compact={collapsed} className="rail flex h-full shrink-0 flex-col border-r border-border bg-sidebar">
+      <div className="rail-brand">
         <ScribbleMarkBadge />
-        <div className={cn(collapsed ? 'hidden' : 'hidden min-[980px]:block')}>
-          <p className="font-display text-[24px] leading-none tracking-tight text-sidebar-foreground">Scribble</p>
-
-        </div>
+        <span className="rail-text text-[23px] font-bold tracking-[-.05em]">Scribble</span>
       </div>
-
-      <nav className="flex flex-1 flex-col gap-5 overflow-auto px-3 py-2">
+      <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {GROUPS.map((group) => {
           const items = group.ids
             .map((id) => itemsById.get(id))
@@ -104,15 +96,8 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
             })
           if (items.length === 0) return null
           return (
-            <div key={group.label} className="space-y-1">
-              <p
-                className={cn(
-                  'px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-sidebar-muted/80',
-                  collapsed ? 'hidden' : 'hidden min-[980px]:block',
-                )}
-              >
-                {group.label}
-              </p>
+            <div key={group.label}>
+              <p className="rail-text">{group.label}</p>
               {items.map(({ id, label, Icon }) => {
                 const isActive = id === active
                 return (
@@ -123,15 +108,11 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
                     aria-current={isActive ? 'page' : undefined}
                     aria-label={label}
                     onClick={() => onChange(id)}
-                    className={cn(
-                      'relative flex h-10 w-full items-center gap-3 rounded-lg px-3 text-[13px] font-semibold transition-colors',
-                      isActive
-                        ? 'bg-primary/15 text-primary ring-1 ring-inset ring-primary/20'
-                        : 'text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground',
-                    )}
+                    className="rail-item"
                   >
-                    <Icon className="h-4 w-4 shrink-0" strokeWidth={2} />
-                    <span className={cn('truncate', collapsed ? 'hidden' : 'hidden min-[980px]:inline')}>{label}</span>
+                    <Icon className="size-[18px] shrink-0" strokeWidth={1.8} />
+                    <span className="rail-text truncate">{label}</span>
+                    {id === 'live' && running && <span aria-label="Running" className="absolute right-1 top-1 size-2 rounded-full bg-emerald-400"/>}
                   </button>
                 )
               })}
@@ -140,32 +121,24 @@ export function Sidebar({ active, onChange, isAdmin, hidden = [] }: SidebarProps
         })}
       </nav>
 
-      <div className="space-y-1 border-t border-border/80 px-3 py-2">
-        <button
-          type="button"
-          title="Settings"
-          aria-current={active === 'settings' ? 'page' : undefined}
-          aria-label="Settings"
-          onClick={() => onChange('settings')}
-          className={cn(
-            'flex h-10 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors',
-            active === 'settings'
-              ? 'bg-primary text-primary-foreground'
-              : 'text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground',
-          )}
-        >
-          <Settings className="h-4 w-4 shrink-0" strokeWidth={2} />
-          <span className={cn(collapsed ? 'hidden' : 'hidden min-[980px]:inline')}>Settings</span>
-        </button>
-        <button
-          type="button"
-          onClick={toggleCollapsed}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="hidden h-9 w-full items-center justify-center rounded-xl text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground min-[980px]:flex"
-        >
-          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-        </button>
+      <div className="rail-bottom">
+        <div className="flex items-center">
+          <button title="Settings" aria-label="Settings" aria-current={active === 'settings' ? 'page' : undefined} onClick={() => onChange('settings')} className="rail-item flex-1">
+            <Settings className="size-[18px]" /><span className="rail-text">Settings</span>
+          </button>
+          <button onClick={toggleCollapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="rail-toggle rounded-lg p-2 text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground">
+            {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+          </button>
+        </div>
+        {!hidden.includes('account') && <button title="Account" aria-label="Account" aria-current={active === 'account' ? 'page' : undefined} onClick={() => onChange('account')} className="rail-item rail-account">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">{initials || <UserRound className="size-4"/>}</span>
+          <span className="rail-text min-w-0 flex-1 text-left">
+            <span className="block truncate font-semibold text-sidebar-foreground">{name || 'My account'}</span>
+            <span className="block text-[11px] font-normal text-sidebar-muted">{isAdmin ? 'Admin' : 'Account'}</span>
+          </span>
+          <ChevronsUpDown className="rail-text size-4 shrink-0" />
+        </button>}
       </div>
     </aside>
   )

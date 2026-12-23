@@ -1,6 +1,7 @@
 /** Persisted UI palette — mirrors Python ``THEME_PRESETS`` ids where possible. */
 
 export type UiThemeId =
+  | 'studio'
   | 'cobalt'
   | 'bloodlust'
   | 'toxic'
@@ -14,6 +15,7 @@ export type UiThemeId =
   | 'classic_dark'
 
 const THEME_IDS: UiThemeId[] = [
+  'studio',
   'cobalt',
   'bloodlust',
   'toxic',
@@ -31,7 +33,7 @@ const STORAGE_KEY = 'scribble_ui_theme'
 
 function readTheme(): UiThemeId {
   const saved = localStorage.getItem(STORAGE_KEY)
-  return THEME_IDS.includes(saved as UiThemeId) ? (saved as UiThemeId) : 'cobalt'
+  return THEME_IDS.includes(saved as UiThemeId) ? (saved as UiThemeId) : 'studio'
 }
 
 export function initUiTheme(): void {

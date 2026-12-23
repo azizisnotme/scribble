@@ -1,0 +1,67 @@
+/* Motion always accompanies a visible color or shape change. */
+@keyframes page-in {
+  from { opacity: 0; translate: 0 5px; }
+  to { opacity: 1; translate: 0; }
+}
+@keyframes reveal-panel {
+  from { opacity: 0; scale: .965; }
+  to { opacity: 1; scale: 1; }
+}
+@keyframes nav-marker {
+  from { scale: 1 .18; }
+  65% { scale: 1 1.16; }
+}
+@keyframes key-press {
+  40% { translate: 0 3px; filter: brightness(.82); }
+}
+@keyframes selected {
+  from { scale: .965; }
+  60% { scale: 1.017; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --spring: cubic-bezier(.2, 1.48, .46, 1);
+    --glide: cubic-bezier(.22, 1, .36, 1);
+  }
+  .page-enter { animation: page-in 190ms var(--glide); }
+  dialog[open], .control-panel:not([hidden]) { animation: reveal-panel 195ms var(--glide); }
+  .control-panel:not([hidden]) > section { animation: page-in 210ms var(--glide); }
+  .rail { transition: width 245ms var(--glide); }
+  .rail-item[aria-current]::before { animation: nav-marker 285ms ease-out; }
+  button, .speed-presets label {
+    transition: color .16s, background-color .16s, border-color .16s, box-shadow .22s,
+      translate .24s var(--spring), scale .22s var(--spring), filter .18s, opacity .2s;
+  }
+  button > svg:not(.animate-spin), .desk-links svg, .control-arrow, .rail-toggle svg {
+    transition: translate .24s var(--spring), rotate .25s var(--spring), scale .23s var(--spring), color .15s;
+  }
+  button:enabled:active { scale: .957; transition-duration: 75ms; }
+  .rail-item:active, .control-button:active { scale: .98; }
+  .control-panel button[aria-pressed=true] { animation: selected .24s ease-out; }
+  .live-options input[type=checkbox] { transition: background-color .18s; }
+  .live-options input[type=checkbox]::after { transition: transform .24s var(--spring), background-color .18s; }
+  .pace-range::-webkit-slider-thumb { transition: scale .19s var(--spring); }
+  .pace-range:is(:focus-visible,:hover):enabled::-webkit-slider-thumb { scale: 1.18; }
+  .pace-range:active::-webkit-slider-thumb { scale: .91; }
+  .blank-draft .desk-art, .art-panel .desk-art { transition: transform .36s var(--spring); }
+  .blank-draft:has(.blank-actions button:first-child:is(:hover,:focus-visible)) .desk-key { animation: key-press .26s ease-out; }
+  .blank-draft:has(.blank-actions button:first-child:is(:hover,:focus-visible)) .desk-art { transform: translateY(-4px) rotate(-1deg); }
+  .desk-banner:has(button:is(:hover,:focus-visible)) .art-panel .desk-art { transform: translateY(-3px) rotate(3deg); }
+  .activity-track > div { transition: height .35s var(--glide), background-color .16s; }
+  .activity-track:hover > div { background-color: hsl(var(--primary)); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ui-action:enabled:hover:not(:active), .head-tool:hover:not(:active) { translate: 0 -1px; }
+  .primary-action:enabled:hover:not(:active), .blank-actions button:first-child:hover {
+    box-shadow: 0 5px 17px hsl(var(--primary) / .21), inset 0 1px #fff3;
+  }
+  .ui-action:enabled:hover .lucide-arrow-right, .start-run:enabled:hover svg { translate: 3px 0; }
+  .ui-action:enabled:hover :is(.lucide-file-up,.lucide-send), .desk-links button:hover > svg { translate: 2px -2px; }
+  .ui-action:enabled:hover .lucide-pen-line, .appearance-button:hover svg { rotate: -13deg; }
+  .rail-item:hover > svg, .shortcut-button:hover svg, .control-button:hover .control-symbol { scale: 1.12; }
+  .control-options button:hover .control-symbol { rotate: -9deg; }
+  .desk-links button:hover span svg { scale: 1.13; rotate: -5deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
